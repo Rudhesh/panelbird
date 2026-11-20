@@ -1,0 +1,71 @@
+from pydantic import BaseModel, Field, HttpUrl
+from typing import Optional, List, Dict, Any
+from datetime import datetime
+from uuid import UUID
+
+
+class DataSourceCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    type: str = Field(..., pattern="^(mongodb|csv)$")
+    # MongoDB config
+    mongo_uri: Optional[str] = None
+    mongo_database: Optional[str] = None
+    mongo_collection: Optional[str] = None
+    # CSV config (stored as JSON after upload)
+    csv_config: Optional[Dict[str, Any]] = None
+
+
+class DataSourceUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    mongo_uri: Optional[str] = None
+    mongo_database: Optional[str] = None
+    mongo_collection: Optional[str] = None
+    csv_config: Optional[Dict[str, Any]] = None
+
+
+class DataSourceTestResult(BaseModel):
+    success: bool
+    message: str
+    columns: Optional[List[Dict[str, str]]] = None
+    sample_data: Optional[List[Dict[str, Any]]] = None
+    row_count: Optional[int] = None
+
+
+class DataSourceSyncResult(BaseModel):
+    success: bool
+    message: str
+    rows_synced: int
+
+
+class DataSourceResponse(BaseModel):
+    id: UUID
+    name: str
+    type: str
+    # MongoDB config (encrypted fields not shown)
+    mongo_database: Optional[str] = None
+    mongo_collection: Optional[str] = None
+    # CSV config
+    csv_config: Optional[Dict[str, Any]] = None
+    # Metadata
+    is_active: bool
+    last_synced_at: Optional[datetime] = None
+    row_count: Optional[int] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class DataSourceListResponse(BaseModel):
+    data_sources: List[DataSourceResponse]
+    total: int
+
+
+class CSVUploadResponse(BaseModel):
+    success: bool
+    message: str
+    columns: List[Dict[str, str]]
+    sample_data: List[Dict[str, Any]]
+    row_count: int
+    csv_config: Dict[str, Any]

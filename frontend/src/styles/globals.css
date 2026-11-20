@@ -1,0 +1,305 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: #1f2128;
+    --bg-secondary: #272930;
+    --bg-tertiary: #2e3038;
+    --border: #3a3d47;
+    --border-hover: #4a4d57;
+    --text: #e0e0e0;
+    --text-secondary: #9a9ba3;
+    --text-muted: #6a6b73;
+    --accent: #f28d1a;
+    --accent-hover: #ff9d2e;
+    --accent-bg: #3d2f1a;
+    --success: #2ecc71;
+    --warning: #f39c12;
+    --danger: #e74c3c;
+    --info: #3498db;
+  }
+
+  .light {
+    --bg: #ffffff;
+    --bg-secondary: #f5f5f5;
+    --bg-tertiary: #ebebeb;
+    --border: #d0d0d0;
+    --border-hover: #b0b0b0;
+    --text: #1a1a1a;
+    --text-secondary: #525252;
+    --text-muted: #888888;
+    --accent: #e07b00;
+    --accent-hover: #cc6d00;
+    --accent-bg: #fff3e0;
+    --success: #27ae60;
+    --warning: #f39c12;
+    --danger: #c0392b;
+    --info: #2980b9;
+  }
+
+  * {
+    @apply border-panelbird-border;
+  }
+
+  html {
+    @apply h-full;
+  }
+
+  body {
+    @apply h-full bg-panelbird-bg text-panelbird-text font-sans antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-panelbird-bg-secondary;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-panelbird-border-hover rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-panelbird-text-muted;
+  }
+
+  /* Focus styles */
+  :focus-visible {
+    @apply outline-none ring-2 ring-panelbird-accent ring-offset-2 ring-offset-panelbird-bg;
+  }
+
+  /* Selection */
+  ::selection {
+    @apply bg-panelbird-accent-bg text-panelbird-accent;
+  }
+}
+
+@layer components {
+  /* Panel container */
+  .panel {
+    @apply bg-panelbird-bg-secondary border border-panelbird-border rounded-panel shadow-panel transition-all duration-250 ease-out;
+  }
+
+  .panel:hover {
+    @apply shadow-panel-hover border-panelbird-border-hover;
+  }
+
+  .panel-header {
+    @apply px-4 py-3 border-b border-panelbird-border flex items-center justify-between;
+  }
+
+  .panel-title {
+    @apply text-sm font-medium text-panelbird-text truncate;
+  }
+
+  .panel-content {
+    @apply p-4;
+  }
+
+  /* Button variants */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn bg-panelbird-accent text-white hover:bg-panelbird-accent-hover focus:ring-panelbird-accent;
+  }
+
+  .btn-secondary {
+    @apply btn bg-panelbird-bg-tertiary text-panelbird-text border border-panelbird-border hover:bg-panelbird-border hover:border-panelbird-border-hover focus:ring-panelbird-border;
+  }
+
+  .btn-ghost {
+    @apply btn text-panelbird-text-secondary hover:bg-panelbird-bg-tertiary hover:text-panelbird-text focus:ring-panelbird-border;
+  }
+
+  .btn-danger {
+    @apply btn bg-panelbird-danger/10 text-panelbird-danger border border-panelbird-danger/20 hover:bg-panelbird-danger/20 hover:border-panelbird-danger/40 focus:ring-panelbird-danger;
+  }
+
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+
+  .btn-lg {
+    @apply px-6 py-3 text-base;
+  }
+
+  /* Input fields */
+  .input {
+    @apply w-full px-3 py-2 bg-panelbird-bg border border-panelbird-border rounded-lg text-panelbird-text placeholder-panelbird-text-muted transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-panelbird-accent focus:border-transparent;
+  }
+
+  .input-error {
+    @apply border-panelbird-danger focus:ring-panelbird-danger;
+  }
+
+  .label {
+    @apply block text-sm font-medium text-panelbird-text-secondary mb-1.5;
+  }
+
+  .error-text {
+    @apply text-sm text-panelbird-danger mt-1;
+  }
+
+  /* Card */
+  .card {
+    @apply bg-panelbird-bg-secondary border border-panelbird-border rounded-panel shadow-panel p-6;
+  }
+
+  /* Divider */
+  .divider {
+    @apply border-t border-panelbird-border;
+  }
+
+  /* Badge */
+  .badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium;
+  }
+
+  .badge-success {
+    @apply badge bg-panelbird-success/10 text-panelbird-success border border-panelbird-success/20;
+  }
+
+  .badge-warning {
+    @apply badge bg-panelbird-warning/10 text-panelbird-warning border border-panelbird-warning/20;
+  }
+
+  .badge-danger {
+    @apply badge bg-panelbird-danger/10 text-panelbird-danger border border-panelbird-danger/20;
+  }
+
+  .badge-info {
+    @apply badge bg-panelbird-info/10 text-panelbird-info border border-panelbird-info/20;
+  }
+
+  .badge-neutral {
+    @apply badge bg-panelbird-bg-tertiary text-panelbird-text-secondary border border-panelbird-border;
+  }
+
+  /* Tooltip */
+  .tooltip {
+    @apply absolute z-50 px-3 py-2 bg-panelbird-bg-tertiary border border-panelbird-border rounded-lg shadow-tooltip text-sm text-panelbird-text whitespace-nowrap pointer-events-none;
+  }
+
+  /* Loader */
+  .spinner {
+    @apply animate-spin rounded-full border-2 border-panelbird-border border-t-panelbird-accent;
+  }
+
+  /* Grid layout */
+  .grid-container {
+    @apply relative bg-panelbird-bg min-h-[calc(100vh-4rem)];
+  }
+
+  .grid-item {
+    @apply bg-panelbird-bg-secondary border border-panelbird-border rounded-panel shadow-panel transition-all duration-250 ease-out;
+  }
+
+  .grid-item-dragging {
+    @apply shadow-panel-hover z-50 opacity-90;
+  }
+
+  .grid-item-resizing {
+    @apply shadow-panel-hover z-50;
+  }
+
+  /* React Grid Layout overrides */
+  .react-grid-layout {
+    @apply relative;
+  }
+
+  .react-grid-item {
+    @apply transition-all duration-200 ease-out;
+  }
+
+  .react-grid-item.react-grid-item-dragging {
+    @apply transition-none z-50;
+  }
+
+  .react-grid-item.react-grid-item-resizing {
+    @apply transition-none z-50;
+  }
+
+  .react-grid-item.cssTransforms {
+    @apply transition-transform duration-200 ease-out;
+  }
+
+  .react-grid-item.resizing {
+    @apply z-50;
+  }
+
+  /* Handle styles */
+  .react-resizable-handle {
+    @apply bg-panelbird-accent opacity-0 hover:opacity-100 transition-opacity;
+  }
+
+  .react-resizable-handle-se {
+    @apply bottom-0 right-0 w-4 h-4 cursor-se-resize;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
+  .animate-fade-in {
+    animation: fadeIn 200ms ease-out;
+  }
+
+  .animate-slide-up {
+    animation: slideUp 200ms ease-out;
+  }
+
+  .animate-slide-down {
+    animation: slideDown 200ms ease-out;
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes slideUp {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes slideDown {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
