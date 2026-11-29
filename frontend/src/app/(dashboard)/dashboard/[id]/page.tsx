@@ -7,7 +7,7 @@ import { dashboardApi, panelApi, Dashboard, Panel, PanelDataResponse, GridPos, P
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardContent } from "@/components/ui/Card";
-import { X, ArrowLeft } from "lucide-react";
+import { X, ArrowLeft, Plus } from "lucide-react";
 
 export default function DashboardDetailPage() {
   const params = useParams();
@@ -135,8 +135,22 @@ export default function DashboardDetailPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <Link
+              href={`/dashboard/${dashboardId}/editor/new`}
+              className="text-panelbird-text-secondary hover:text-panelbird-text p-1.5 rounded-lg hover:bg-panelbird-bg-tertiary transition-colors"
+              title="Add Panel"
+            >
+              <Button
+                variant="primary"
+                size="sm"
+                className="gap-2"
+              >
+                <Plus className="w-4 h-4" />
+                Add Panel
+              </Button>
+            </Link>
             <Button
-              variant="primary"
+              variant="secondary"
               size="sm"
               onClick={() => fetchDashboardAndData(true)}
               loading={refreshing}
