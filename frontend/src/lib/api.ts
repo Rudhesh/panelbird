@@ -177,7 +177,7 @@ export interface GridPos {
 export interface Panel {
   id: string;
   dashboard_id: string;
-  type: "timeseries" | "bar" | "stat" | "table" | "gauge";
+  type: "timeseries" | "area" | "bar" | "stat" | "table" | "gauge" | "pie";
   title?: string | null;
   config: Record<string, unknown>;
   grid_pos: GridPos;
@@ -256,5 +256,6 @@ export const panelApi = {
 
   delete: (id: string) => api.delete(`/panels/${id}`),
 
-  getData: (id: string) => api.post<PanelDataResponse>(`/panels/${id}/data`),
+  getData: (id: string, timeRange?: { start: number; end: number }) =>
+    api.post<PanelDataResponse>(`/panels/${id}/data`, { timeRange }),
 };

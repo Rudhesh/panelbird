@@ -1,5 +1,6 @@
 import uuid
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -80,6 +81,7 @@ async def delete_panel(
 @router.post("/{panel_id}/data", response_model=PanelDataResponse)
 async def get_panel_data(
     panel_id: uuid.UUID,
+    time_range: Optional[Dict[str, Any]] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -96,7 +98,7 @@ async def get_panel_data(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Panel not found")
 
     if not panel.data_source_id:
-        return PanelDataResponse(panel_id=panel.id, panel_type=panel.type, data={})
+        return PanelDataResponse(panel_id=panel.id, panel_type=panel.type, data={}, time_range=time_range)
 
     # Fetch data source
     ds_stmt = select(DataSource).where(
@@ -116,7 +118,48 @@ async def get_panel_data(
             file_path = ds.csv_config.get("file_path") if ds.csv_config else None
             if not file_path:
                 raise HTTPException(status_code=400, detail="CSV file location missing")
-            data = query_csv_data(file_path, panel.query_config)
+            # Apply time range filter if provided
+            if time_range and panel.type == "timeseries":
+                start_ms = time_range.get("start")
+                end_ms = time_range.get("end")
+                if start_ms is not None and end_ms is not None:
+                    start_dt = datetime.fromtimestamp(start_ms / 1000)
+                    end_dt = datetime.fromtimestamp(end_ms / 1000)
+                    # Parse CSV and filter by timestamp
+                    import tempfile
+                    from pathlib import Path
+                    from datetime import datetime as dt_module
+                    with open(file_path, 'r') as f:
+                        lines = f.readlines()
+                    if len(lines) > 1:
+                        header = lines[0].strip().split(',')
+                        timestamp_idx = header.index('timestamp') if 'timestamp' in header else 0
+                        filtered_rows = []
+                        for line in lines[1:]:
+                            parts = line.strip().split(',')
+                            if len(parts) > timestamp_idx:
+                                try:
+                                    row_dt = dt_module.fromisoformat(parts[timestamp_idx].replace('Z', '+00:00'))
+                                    if start_dt <= row_dt <= end_dt:
+                                        filtered_rows.append(line)
+                                except Exception:
+                                    continue
+                        if filtered_rows:
+                            # Write filtered rows to temp file and query it
+                            import os
+                            tmp_file = tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False)
+                            tmp_file.write("timestamp,value,category\n")
+                            for line in filtered_rows:
+                                tmp_file.write(line)
+                            tmp_file.close()
+                            data = query_csv_data(tmp_file.name, panel.query_config)
+                            os.unlink(tmp_file.name)
+                        else:
+                            data = query_csv_data(file_path, panel.query_config)
+                else:
+                    data = query_csv_data(file_path, panel.query_config)
+            else:
+                data = query_csv_data(file_path, panel.query_config)
 
         elif ds.type == "mongodb":
             from motor.motor_asyncio import AsyncIOMotorClient
@@ -127,9 +170,27 @@ async def get_panel_data(
                 col = db_mongo[ds.mongo_collection]
                 limit = min(int(panel.query_config.get("limit", 1000)), 10000)
 
-                cursor = col.find({}, {"_id": 0}).limit(limit)
+                # Build query with time range filter
+                query = {}
+                if time_range:
+                    start_ms = time_range.get("start")
+                    end_ms = time_range.get("end")
+                    if start_ms is not None and end_ms is not None:
+                        from datetime import datetime as dt_module
+                        start_dt = dt_module.fromtimestamp(start_ms / 1000)
+                        end_dt = dt_module.fromtimestamp(end_ms / 1000)
+                        # Assuming data has a timestamp field - adjust based on actual schema
+                        # For now, we'll add a basic filter if the data source has time info
+                        if ds.mongo_database and ds.mongo_collection:
+                            # Apply timestamp filter if the data source has time info
+                            # Example: query["timestamp"] = {"$gte": start_dt, "$lte": end_dt}
+                            query["timestamp"] = {"$gte": start_dt, "$lte": end_dt}
+
+                cursor = col.find(query, {"_id": 0}).limit(limit)
                 rows = await cursor.to_list(length=limit)
                 data = {"rows": rows, "count": len(rows)}
+            except Exception as e:
+                raise HTTPException(status_code=500, detail=f"MongoDB query failed: {str(e)}")
             finally:
                 client.close()
 
@@ -140,4 +201,5 @@ async def get_panel_data(
         panel_id=panel.id,
         panel_type=panel.type,
         data=data,
+        time_range=time_range,
     )

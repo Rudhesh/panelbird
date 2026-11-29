@@ -2,7 +2,7 @@ import io
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-import pandas as pd
+import polars as pl
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -20,10 +20,10 @@ def save_csv_content(content: bytes, filename: str) -> Tuple[str, str]:
 
 def parse_csv_bytes(content: bytes, filename: str) -> Dict[str, Any]:
     """Parse CSV content in-memory and return columns, sample rows, and metadata."""
-    df = pd.read_csv(io.BytesIO(content))
+    df = pl.read_csv(io.BytesIO(content))
 
     columns = [{"name": str(col), "type": str(df[col].dtype)} for col in df.columns]
-    sample_data = df.head(5).to_dict(orient="records")
+    sample_data = df.head(5).to_dicts()
 
     def convert_types(obj: Any) -> Any:
         if hasattr(obj, "item"):
@@ -32,7 +32,7 @@ def parse_csv_bytes(content: bytes, filename: str) -> Dict[str, Any]:
             return {k: convert_types(v) for k, v in obj.items()}
         elif isinstance(obj, list):
             return [convert_types(v) for v in obj]
-        elif pd.isna(obj):
+        elif obj is None:
             return None
         return obj
 
@@ -52,7 +52,7 @@ def query_csv_data(file_path: str, query_config: Dict[str, Any]) -> Dict[str, An
     if not path.exists():
         raise FileNotFoundError(f"CSV file not found at {file_path}")
 
-    df = pd.read_csv(path)
+    df = pl.read_csv(path)
 
     limit = min(int(query_config.get("limit", 1000)), 10000)
     x_col = query_config.get("x")
@@ -63,22 +63,36 @@ def query_csv_data(file_path: str, query_config: Dict[str, Any]) -> Dict[str, An
         # Aggregated query (for timeseries or bar charts)
         if y_col and y_col in df.columns:
             # Attempt to convert y_col to numeric if possible
-            df[y_col] = pd.to_numeric(df[y_col], errors="coerce")
-            
+            df = df.with_columns(pl.col(y_col).cast(pl.Float64, strict=False))
+
             # Check if x_col is a datetime string for timeseries sorting
             if query_config.get("is_timeseries", False):
-                df[x_col] = pd.to_datetime(df[x_col], errors="coerce")
-                df = df.dropna(subset=[x_col, y_col])
-                grouped = df.groupby(x_col)[y_col].agg(aggregation).reset_index()
-                grouped = grouped.sort_values(by=x_col).head(limit)
+                df = df.with_columns(pl.col(x_col).str.to_datetime(strict=False))
+                df = df.drop_nulls(subset=[x_col, y_col])
+                grouped = df.group_by(x_col).agg(
+                    pl.col(y_col).sum() if aggregation == "sum" else
+                    pl.col(y_col).mean() if aggregation in ("avg", "mean") else
+                    pl.col(y_col).min() if aggregation == "min" else
+                    pl.col(y_col).max() if aggregation == "max" else
+                    pl.col(y_col).count()
+                )
+                grouped = grouped.sort(x_col).head(limit)
                 # Format timestamps to ISO strings for JSON
-                grouped[x_col] = grouped[x_col].dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+                grouped = grouped.with_columns(
+                    pl.col(x_col).dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+                )
             else:
-                df = df.dropna(subset=[x_col, y_col])
-                grouped = df.groupby(x_col)[y_col].agg(aggregation).reset_index()
-                grouped = grouped.sort_values(by=y_col, ascending=False).head(limit)
+                df = df.drop_nulls(subset=[x_col, y_col])
+                grouped = df.group_by(x_col).agg(
+                    pl.col(y_col).sum() if aggregation == "sum" else
+                    pl.col(y_col).mean() if aggregation in ("avg", "mean") else
+                    pl.col(y_col).min() if aggregation == "min" else
+                    pl.col(y_col).max() if aggregation == "max" else
+                    pl.col(y_col).count()
+                )
+                grouped = grouped.sort(y_col, descending=True).head(limit)
 
-            records = grouped.to_dict(orient="records")
+            records = grouped.to_dicts()
             return {
                 "series": records,
                 "x": x_col,
@@ -87,10 +101,10 @@ def query_csv_data(file_path: str, query_config: Dict[str, Any]) -> Dict[str, An
             }
         else:
             # Count aggregation by x_col
-            counts = df[x_col].value_counts().head(limit).reset_index()
-            counts.columns = [x_col, "count"]
+            counts = df.group_by(x_col).len().sort("len", descending=True).head(limit)
+            counts = counts.rename({"len": "count"})
             return {
-                "series": counts.to_dict(orient="records"),
+                "series": counts.to_dicts(),
                 "x": x_col,
                 "y": "count",
                 "count": len(counts),
@@ -98,20 +112,22 @@ def query_csv_data(file_path: str, query_config: Dict[str, Any]) -> Dict[str, An
 
     elif y_col and y_col in df.columns and aggregation:
         # Single stat aggregation (Big Number)
-        numeric_series = pd.to_numeric(df[y_col], errors="coerce").dropna()
+        df = df.with_columns(pl.col(y_col).cast(pl.Float64, strict=False))
+        numeric_series = df.select(pl.col(y_col)).drop_nulls()
+
         if aggregation == "sum":
-            val = numeric_series.sum()
-        elif aggregation == "avg" or aggregation == "mean":
-            val = numeric_series.mean()
+            val = numeric_series.select(pl.sum(y_col)).item()
+        elif aggregation in ("avg", "mean"):
+            val = numeric_series.select(pl.mean(y_col)).item()
         elif aggregation == "min":
-            val = numeric_series.min()
+            val = numeric_series.select(pl.min(y_col)).item()
         elif aggregation == "max":
-            val = numeric_series.max()
+            val = numeric_series.select(pl.max(y_col)).item()
         else:
-            val = len(numeric_series)
+            val = numeric_series.select(pl.count()).item()
 
         return {
-            "value": round(float(val), 2) if pd.notna(val) else 0,
+            "value": round(float(val), 2) if val is not None else 0,
             "metric": y_col,
             "aggregation": aggregation,
         }
@@ -120,6 +136,6 @@ def query_csv_data(file_path: str, query_config: Dict[str, Any]) -> Dict[str, An
     table_df = df.head(limit)
     return {
         "columns": [str(c) for c in table_df.columns],
-        "rows": table_df.where(pd.notnull(table_df), None).to_dict(orient="records"),
+        "rows": table_df.to_dicts(),
         "total": len(df),
     }

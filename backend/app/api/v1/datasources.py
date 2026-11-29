@@ -1,11 +1,11 @@
 import os
 import uuid
-import json
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
+import polars as pl
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -51,7 +51,7 @@ async def upload_csv(
     try:
         # Save file to disk
         file_id, file_path = save_csv_content(content, file.filename)
-        
+
         # Parse CSV metadata
         parsed = parse_csv_bytes(content, file.filename)
         columns = parsed["columns"]
@@ -77,12 +77,12 @@ async def upload_csv(
             row_count=row_count,
             csv_config=csv_config,
         )
-    except pd.errors.EmptyDataError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="CSV file is empty",
-        )
-    except pd.errors.ParserError as e:
+    except pl.exceptions.ComputeError as e:
+        if "EmptyDataError" in str(type(e)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="CSV file is empty",
+            )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Failed to parse CSV: {str(e)}",
@@ -221,7 +221,7 @@ async def update_data_source(
     if data_source.mongo_uri is not None:
         ds.mongo_uri_encrypted = encrypt_data(data_source.mongo_uri)
 
-    ds.updated_at = datetime.utcnow()
+    ds.updated_at = datetime.now(timezone.utc)
     await db.commit()
     await db.refresh(ds)
 
@@ -295,6 +295,12 @@ async def _test_mongodb(ds: DataSource) -> DataSourceTestResult:
     """Test MongoDB connection and get schema info."""
     from motor.motor_asyncio import AsyncIOMotorClient
 
+    if not ds.mongo_uri_encrypted:
+        return DataSourceTestResult(
+            success=False,
+            message="MongoDB URI not configured",
+        )
+
     uri = decrypt_data(ds.mongo_uri_encrypted)
     client = AsyncIOMotorClient(uri, serverSelectionTimeoutMS=5000)
 
@@ -302,8 +308,8 @@ async def _test_mongodb(ds: DataSource) -> DataSourceTestResult:
         # Test connection
         await client.admin.command("ping")
 
-        db = client[ds.mongo_database]
-        collection = db[ds.mongo_collection]
+        db = client[ds.mongo_database or ""]
+        collection = db[ds.mongo_collection or ""]
 
         # Get sample document
         sample_doc = await collection.find_one({})
@@ -396,16 +402,23 @@ async def sync_data_source(
         if ds.type == "mongodb":
             from motor.motor_asyncio import AsyncIOMotorClient
 
+            if not ds.mongo_uri_encrypted:
+                return DataSourceSyncResult(
+                    success=False,
+                    message="MongoDB URI not configured",
+                    rows_synced=0,
+                )
+
             uri = decrypt_data(ds.mongo_uri_encrypted)
             client = AsyncIOMotorClient(uri, serverSelectionTimeoutMS=5000)
 
             try:
-                db_mongo = client[ds.mongo_database]
-                collection = db_mongo[ds.mongo_collection]
+                db_mongo = client[ds.mongo_database or ""]
+                collection = db_mongo[ds.mongo_collection or ""]
                 count = await collection.count_documents({})
 
                 ds.row_count = count
-                ds.last_synced_at = datetime.utcnow()
+                ds.last_synced_at = datetime.now(timezone.utc)
                 await db.commit()
 
                 return DataSourceSyncResult(
@@ -417,7 +430,7 @@ async def sync_data_source(
                 client.close()
         elif ds.type == "csv":
             # For CSV, just update the timestamp
-            ds.last_synced_at = datetime.utcnow()
+            ds.last_synced_at = datetime.now(timezone.utc)
             await db.commit()
 
             return DataSourceSyncResult(
@@ -468,9 +481,8 @@ async def auto_detect_data_source(
         file_path = ds.csv_config.get("file_path")
         if file_path and os.path.exists(file_path):
             try:
-                import pandas as pd
-                df = pd.read_csv(file_path, nrows=5)
-                sample_data = df.where(pd.notnull(df), None).to_dict(orient="records")
+                df = pl.read_csv(file_path, n_rows=5)
+                sample_data = df.to_dicts()
             except Exception:
                 pass
     elif ds.type == "mongodb":

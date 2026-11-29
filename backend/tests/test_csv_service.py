@@ -1,7 +1,6 @@
 import io
 import tempfile
 from pathlib import Path
-import pandas as pd
 from app.services.csv_service import parse_csv_bytes, query_csv_data
 
 

@@ -1,6 +1,5 @@
 import re
 from typing import Any, Dict, List, Optional
-import pandas as pd
 
 
 TIME_PATTERNS = [
@@ -49,11 +48,13 @@ def detect_columns(columns: List[Dict[str, str]], sample_data: List[Dict[str, An
         # Check time patterns
         is_time = any(p.search(col_name) for p in TIME_PATTERNS)
         if not is_time and sample_data:
-            # Test sample values with pd.to_datetime
+            # Test sample values for datetime format
             sample_val = str(sample_data[0].get(col_name, ""))
             if len(sample_val) >= 8 and any(char in sample_val for char in ["-", "/", "T"]):
                 try:
-                    pd.to_datetime(sample_val)
+                    # Try to parse as datetime - simple validation
+                    import datetime
+                    datetime.datetime.fromisoformat(sample_val.replace("Z", "+00:00"))
                     is_time = True
                 except Exception:
                     pass
@@ -63,7 +64,7 @@ def detect_columns(columns: List[Dict[str, str]], sample_data: List[Dict[str, An
             continue
 
         # Check numeric types
-        is_numeric = any(t in col_type for t in ["int", "float", "double", "decimal", "number"])
+        is_numeric = any(t in col_type for t in ["int", "float", "double", "decimal", "number", "int64", "float64"])
         if not is_numeric and sample_data:
             # Test if sample values can parse to float
             sample_vals = [sample_data[i].get(col_name) for i in range(min(3, len(sample_data)))]
@@ -73,7 +74,7 @@ def detect_columns(columns: List[Dict[str, str]], sample_data: List[Dict[str, An
                     continue
                 try:
                     float(val)
-                except ValueError:
+                except (ValueError, TypeError):
                     numeric_success = False
                     break
             if numeric_success and sample_vals:

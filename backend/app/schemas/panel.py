@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 
 class PanelBase(BaseModel):
-    type: str = Field(..., pattern="^(timeseries|bar|stat|table|gauge)$")
+    type: str = Field(..., pattern="^(timeseries|area|bar|stat|table|gauge|pie)$")
     title: Optional[str] = Field(None, max_length=100)
     config: Dict[str, Any] = Field(default_factory=dict)
     grid_pos: Dict[str, Any] = Field(..., description="x, y, w, h position in 12-column grid")
@@ -40,3 +40,4 @@ class PanelDataResponse(BaseModel):
     panel_id: UUID
     panel_type: str
     data: Dict[str, Any]
+    time_range: Optional[Dict[str, Any]] = None

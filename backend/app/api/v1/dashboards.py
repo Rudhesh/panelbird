@@ -222,9 +222,9 @@ async def create_starter_dashboard_from_datasource(
         file_path = ds.csv_config.get("file_path")
         if file_path and os.path.exists(file_path):
             try:
-                import pandas as pd
-                df = pd.read_csv(file_path, nrows=5)
-                sample_data = df.where(pd.notnull(df), None).to_dict(orient="records")
+                import polars as pl
+                df = pl.read_csv(file_path, n_rows=5)
+                sample_data = df.to_dicts()
             except Exception:
                 pass
     elif ds.type == "mongodb":
