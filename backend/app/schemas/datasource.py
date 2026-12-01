@@ -4,6 +4,11 @@ from datetime import datetime
 from uuid import UUID
 
 
+class ColumnInfo(BaseModel):
+    name: str
+    type: str
+
+
 class DataSourceCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     type: str = Field(..., pattern="^(mongodb|csv)$")
@@ -69,3 +74,18 @@ class CSVUploadResponse(BaseModel):
     sample_data: List[Dict[str, Any]]
     row_count: int
     csv_config: Dict[str, Any]
+
+
+class DataSourceQueryRequest(BaseModel):
+    x_column: Optional[str] = None
+    y_columns: Optional[List[str]] = None
+    aggregation: str = "avg"
+    limit: int = 100
+    time_range: Optional[Dict[str, Any]] = None
+
+
+class DataSourceQueryResponse(BaseModel):
+    success: bool
+    data: Dict[str, Any]
+    columns: List[Dict[str, str]]
+    row_count: int

@@ -259,3 +259,24 @@ export const panelApi = {
   getData: (id: string, timeRange?: { start: number; end: number }) =>
     api.post<PanelDataResponse>(`/panels/${id}/data`, { timeRange }),
 };
+
+// Data Source Query API
+export interface DataSourceQueryRequest {
+  x_column?: string;
+  y_columns?: string[];
+  aggregation?: string;
+  limit?: number;
+  time_range?: { start: number; end: number };
+}
+
+export interface DataSourceQueryResponse {
+  success: boolean;
+  data: Record<string, unknown>;
+  columns: ColumnInfo[];
+  row_count: number;
+}
+
+export const dataSourceQueryApi = {
+  query: (id: string, request: DataSourceQueryRequest) =>
+    api.post<DataSourceQueryResponse>(`/datasources/${id}/query`, request),
+};

@@ -1,6 +1,6 @@
 import os
 import uuid
-from typing import List, Optional
+from typing import List, Optional, Any
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy import select, func
@@ -20,10 +20,14 @@ from app.schemas.datasource import (
     DataSourceTestResult,
     DataSourceSyncResult,
     CSVUploadResponse,
+    DataSourceQueryRequest,
+    DataSourceQueryResponse,
+    ColumnInfo,
 )
 from app.schemas.autodetect import AutoDetectResponse
 from app.services.csv_service import save_csv_content, parse_csv_bytes
 from app.services.detector_service import detect_columns, generate_starter_panels
+from app.services.csv_service import query_csv_data
 
 router = APIRouter()
 
@@ -520,3 +524,181 @@ async def auto_detect_data_source(
         primary_category=analysis["primary_category"],
         suggested_panels=suggested_panels,
     )
+
+
+@router.post("/{ds_id}/query", response_model=DataSourceQueryResponse)
+async def query_data_source(
+    ds_id: uuid.UUID,
+    request: DataSourceQueryRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Query a data source directly for preview/editor (without creating a panel)."""
+    result = await db.execute(
+        select(DataSource).where(
+            DataSource.id == ds_id,
+            DataSource.user_id == current_user.id,
+        )
+    )
+    ds = result.scalar_one_or_none()
+
+    if not ds:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Data source not found",
+        )
+
+    try:
+        columns: list[ColumnInfo] = []
+        sample_data: list[dict[str, Any]] = []
+        data: dict[str, list[Any]] = {}
+        row_count = 0
+
+        if ds.type == "csv":
+            if not ds.csv_config:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="CSV config not found",
+                )
+
+            file_path = ds.csv_config.get("file_path")
+            if not file_path:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="CSV file location missing",
+                )
+
+            # Get columns from config
+            columns = ds.csv_config.get("columns", [])
+
+            # Build query config for csv_service
+            query_config = {
+                "x": request.x_column,
+                "y": request.y_columns[0] if request.y_columns else None,
+                "aggregation": request.aggregation,
+                "limit": request.limit,
+                "is_timeseries": True,
+            }
+
+            # Apply time range filter if provided
+            if request.time_range and request.x_column:
+                start_ms = request.time_range.get("start")
+                end_ms = request.time_range.get("end")
+                if start_ms is not None and end_ms is not None:
+                    from datetime import datetime
+                    start_dt = datetime.fromtimestamp(start_ms / 1000)
+                    end_dt = datetime.fromtimestamp(end_ms / 1000)
+
+                    # Filter CSV by time range
+                    import tempfile
+                    import os
+                    with open(file_path, 'r') as f:
+                        lines = f.readlines()
+                    if len(lines) > 1:
+                        header = lines[0].strip().split(',')
+                        timestamp_idx = header.index(request.x_column) if request.x_column in header else 0
+                        filtered_rows = []
+                        for line in lines[1:]:
+                            parts = line.strip().split(',')
+                            if len(parts) > timestamp_idx:
+                                try:
+                                    row_dt = datetime.fromisoformat(parts[timestamp_idx].replace('Z', '+00:00'))
+                                    if start_dt <= row_dt <= end_dt:
+                                        filtered_rows.append(line)
+                                except Exception:
+                                    continue
+                        if filtered_rows:
+                            tmp_file = tempfile.NamedTemporaryFile(mode='w', suffix='.csv', delete=False)
+                            tmp_file.write(lines[0])  # header
+                            for line in filtered_rows:
+                                tmp_file.write(line)
+                            tmp_file.close()
+                            data = query_csv_data(tmp_file.name, query_config)
+                            os.unlink(tmp_file.name)
+                        else:
+                            data = query_csv_data(file_path, query_config)
+                    else:
+                        data = query_csv_data(file_path, query_config)
+                else:
+                    data = query_csv_data(file_path, query_config)
+            else:
+                data = query_csv_data(file_path, query_config)
+
+            row_count = sum(len(v) for v in data.values() if isinstance(v, list))
+
+        elif ds.type == "mongodb":
+            from motor.motor_asyncio import AsyncIOMotorClient
+            if not ds.mongo_uri_encrypted or not ds.mongo_database or not ds.mongo_collection:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="MongoDB configuration incomplete",
+                )
+            uri = decrypt_data(ds.mongo_uri_encrypted)
+            client = AsyncIOMotorClient(uri, serverSelectionTimeoutMS=5000)
+            try:
+                db_mongo = client[ds.mongo_database]
+                col = db_mongo[ds.mongo_collection]
+
+                # Get column info from a sample document
+                sample_doc = await col.find_one({})
+                if sample_doc:
+                    for key, value in sample_doc.items():
+                        if key != "_id":
+                            columns.append(ColumnInfo(name=key, type=type(value).__name__))
+
+                # Build MongoDB query
+                query = {}
+                if request.time_range and request.x_column:
+                    start_ms = request.time_range.get("start")
+                    end_ms = request.time_range.get("end")
+                    if start_ms is not None and end_ms is not None:
+                        from datetime import datetime as dt_module
+                        start_dt = dt_module.fromtimestamp(start_ms / 1000)
+                        end_dt = dt_module.fromtimestamp(end_ms / 1000)
+                        query[request.x_column] = {"$gte": start_dt, "$lte": end_dt}
+
+                # Fetch data
+                limit = min(request.limit, 10000)
+                projection = {"_id": 0}
+                if request.x_column:
+                    projection[request.x_column] = 1
+                if request.y_columns:
+                    for y_col in request.y_columns:
+                        projection[y_col] = 1
+
+                cursor = col.find(query, projection).limit(limit)
+                rows = await cursor.to_list(length=limit)
+
+                # Transform to columnar format for charting
+                if rows:
+                    for key in rows[0].keys():
+                        data[key] = [row.get(key) for row in rows]
+
+                row_count = len(rows)
+            finally:
+                client.close()
+
+        # Convert series data to columnar format for frontend
+        columnar_data = {}
+        if isinstance(data, dict) and "series" in data and isinstance(data["series"], list) and data["series"]:
+            series = data["series"]
+            if series and isinstance(series[0], dict):
+                for key in series[0].keys():
+                    columnar_data[key] = [row.get(key) for row in series]
+        elif isinstance(data, dict) and data:
+            # Already in columnar format or other dict format
+            columnar_data = data
+
+        return DataSourceQueryResponse(
+            success=True,
+            data=columnar_data,
+            columns=columns,
+            row_count=row_count,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to query data source: {str(e)}",
+        )

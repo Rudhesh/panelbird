@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { dashboardApi, panelApi, dataSourceApi, Dashboard, Panel, DataSource, PanelDataResponse, GridPos } from "@/lib/api";
+import { dashboardApi, panelApi, dataSourceApi, dataSourceQueryApi, Dashboard, Panel, DataSource, PanelDataResponse, GridPos, DataSourceQueryRequest, ColumnInfo, AutoDetectResponse } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardContent } from "@/components/ui/Card";
@@ -27,6 +27,12 @@ export default function PanelEditorPage() {
   const [saving, setSaving] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Column detection state
+  const [availableColumns, setAvailableColumns] = useState<ColumnInfo[]>([]);
+  const [xColumn, setXColumn] = useState<string>("");
+  const [yColumn, setYColumn] = useState<string>("");
+  const [aggregation, setAggregation] = useState<string>("avg");
 
   // UI State
   const [previewExpanded, setPreviewExpanded] = useState(true);
@@ -76,47 +82,71 @@ export default function PanelEditorPage() {
     }
   }, [user, authLoading, dashboardId, router]);
 
-  // Fetch preview data when data source or time range changes
+  // Fetch columns and auto-detect X/Y when data source changes
+  const fetchColumnsAndDetect = useCallback(async (dsId: string) => {
+    try {
+      const response = await dataSourceApi.autoDetect(dsId);
+      const data = response.data;
+
+      // Extract columns from test endpoint
+      const testRes = await dataSourceApi.test(dsId);
+      if (testRes.data.columns) {
+        setAvailableColumns(testRes.data.columns);
+
+        // Auto-detect X column (prefer time/date column)
+        const timeCol = data.time_column;
+        const xCol = timeCol || data.category_columns[0] || testRes.data.columns[0]?.name || "";
+        setXColumn(xCol);
+
+        // Auto-detect Y column (prefer first numeric/metric column)
+        const yCol = data.primary_metric || data.metric_columns[0] || testRes.data.columns.find(c =>
+          ['int', 'float', 'double', 'number', 'int64', 'float64'].some(t => c.type.toLowerCase().includes(t))
+        )?.name || testRes.data.columns[1]?.name || "";
+        setYColumn(yCol);
+      }
+    } catch (err) {
+      console.error("Failed to fetch columns:", err);
+    }
+  }, []);
+
+  // Fetch preview data when data source, columns, or time range changes
   const fetchPreviewData = useCallback(async () => {
-    if (!selectedDataSourceId) return;
+    if (!selectedDataSourceId || !xColumn) return;
 
     try {
       setPreviewLoading(true);
 
-      // Create a temporary panel config for querying
-      const tempPanel = {
-        type: panelType,
-        data_source_id: selectedDataSourceId,
-        query_config: {
-          time_column: "timestamp",
-          value_columns: ["value"],
-          aggregation: "avg",
-        },
+      const request: DataSourceQueryRequest = {
+        x_column: xColumn,
+        y_columns: yColumn ? [yColumn] : [],
+        aggregation: aggregation,
+        limit: 100,
+        time_range: timeRange || undefined,
       };
 
-      // Use panelApi.getData with a temporary panel approach
-      // We'll create a mock panel call by directly calling the endpoint
-      const response = await panelApi.getData(
-        "temp", // This won't work directly, we need a different approach
-        timeRange || undefined
-      );
+      const response = await dataSourceQueryApi.query(selectedDataSourceId, request);
 
-      // For now, show mock data structure
-      setPreviewData({
-        timestamp: [Date.now() - 86400000, Date.now()],
-        value: [100, 150],
-        category: ["A", "B"]
-      });
+      if (response.data.success && response.data.data) {
+        setPreviewData(response.data.data);
+      } else {
+        setPreviewData({});
+      }
     } catch (err) {
       console.error("Failed to fetch preview data:", err);
       setPreviewData({});
     } finally {
       setPreviewLoading(false);
     }
-  }, [selectedDataSourceId, panelType, timeRange]);
+  }, [selectedDataSourceId, xColumn, yColumn, aggregation, timeRange]);
 
   useEffect(() => {
     if (selectedDataSourceId) {
+      fetchColumnsAndDetect(selectedDataSourceId);
+    }
+  }, [fetchColumnsAndDetect]);
+
+  useEffect(() => {
+    if (selectedDataSourceId && xColumn) {
       fetchPreviewData();
     }
   }, [fetchPreviewData]);
@@ -134,9 +164,11 @@ export default function PanelEditorPage() {
         grid_pos: { x: 0, y: 0, w: 6, h: 4 },
         data_source_id: selectedDataSourceId,
         query_config: {
-          time_column: "timestamp",
-          value_columns: ["value"],
-          aggregation: "avg",
+          x: xColumn,
+          y: yColumn,
+          aggregation: aggregation,
+          limit: 1000,
+          is_timeseries: panelType === "timeseries",
         },
         config: {},
       });
@@ -426,11 +458,61 @@ export default function PanelEditorPage() {
 
             <div className="divider my-4" />
 
-            {/* Query Config - Placeholder for Stage 2+ */}
+            {/* Query Config */}
             <div className="space-y-2">
               <label className="label">Query</label>
-              <div className="bg-panelbird-bg border border-panelbird-border rounded-lg p-3 text-sm text-panelbird-text-secondary">
-                Query builder coming in Stage 2
+
+              {/* X Column Dropdown */}
+              <div className="space-y-1">
+                <label className="label text-xs">X Column (Time/Category)</label>
+                <select
+                  value={xColumn}
+                  onChange={(e) => setXColumn(e.target.value)}
+                  className="input"
+                  disabled={availableColumns.length === 0}
+                >
+                  <option value="">Select X column</option>
+                  {availableColumns.map((col) => (
+                    <option key={col.name} value={col.name}>
+                      {col.name} ({col.type})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Y Column Dropdown */}
+              <div className="space-y-1">
+                <label className="label text-xs">Y Column (Value)</label>
+                <select
+                  value={yColumn}
+                  onChange={(e) => setYColumn(e.target.value)}
+                  className="input"
+                  disabled={availableColumns.length === 0}
+                >
+                  <option value="">Select Y column</option>
+                  {availableColumns.map((col) => (
+                    <option key={col.name} value={col.name}>
+                      {col.name} ({col.type})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Aggregation Dropdown */}
+              <div className="space-y-1">
+                <label className="label text-xs">Aggregation</label>
+                <select
+                  value={aggregation}
+                  onChange={(e) => setAggregation(e.target.value)}
+                  className="input"
+                >
+                  <option value="avg">Average</option>
+                  <option value="sum">Sum</option>
+                  <option value="min">Minimum</option>
+                  <option value="max">Maximum</option>
+                  <option value="count">Count</option>
+                  <option value="last">Last</option>
+                </select>
               </div>
             </div>
 
