@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
+import { Navbar } from "@/components/ui/Navbar";
 import { ReactNode } from "react";
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
@@ -27,5 +28,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return null;
   }
 
-  return <>{children}</>;
+  return (
+    <div className="min-h-screen flex flex-col bg-panelbird-bg">
+      <Navbar />
+      <div className="flex-1 flex flex-col">{children}</div>
+    </div>
+  );
 }

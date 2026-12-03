@@ -64,8 +64,11 @@ def generate_session_id() -> str:
 
 
 def create_session_token(user_id: str) -> str:
-    """Create a session token (JWT with user_id)."""
-    return create_access_token({"sub": user_id, "sid": generate_session_id()})
+    """Create a session token (JWT with user_id) matching configured session_max_age."""
+    return create_access_token(
+        {"sub": user_id, "sid": generate_session_id()},
+        expires_delta=timedelta(seconds=_settings.session_max_age),
+    )
 
 
 def verify_session_token(token: str) -> str | None:

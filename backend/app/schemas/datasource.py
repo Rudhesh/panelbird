@@ -82,6 +82,8 @@ class DataSourceQueryRequest(BaseModel):
     aggregation: str = "avg"
     limit: int = 100
     time_range: Optional[Dict[str, Any]] = None
+    panel_type: Optional[str] = None
+    is_timeseries: Optional[bool] = None
 
 
 class DataSourceQueryResponse(BaseModel):

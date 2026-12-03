@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import hash_password, verify_password, create_session_token
 from app.core.deps import get_current_user
@@ -9,6 +10,7 @@ from app.schemas.auth import SignupRequest, LoginRequest, TokenResponse, UserRes
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+settings = get_settings()
 
 
 @router.post("/signup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -39,12 +41,12 @@ async def signup(
 
     # Set HTTP-only cookie
     response.set_cookie(
-        key="pb_session",
+        key=settings.session_cookie_name,
         value=token,
         httponly=True,
-        secure=False,  # True in production
-        samesite="lax",
-        max_age=2592000,  # 30 days
+        secure=settings.session_secure,
+        samesite=settings.session_samesite,
+        max_age=settings.session_max_age,
         path="/",
     )
 
@@ -70,12 +72,12 @@ async def login(
     token = create_session_token(str(user.id))
 
     response.set_cookie(
-        key="pb_session",
+        key=settings.session_cookie_name,
         value=token,
         httponly=True,
-        secure=False,
-        samesite="lax",
-        max_age=2592000,
+        secure=settings.session_secure,
+        samesite=settings.session_samesite,
+        max_age=settings.session_max_age,
         path="/",
     )
 
@@ -85,7 +87,12 @@ async def login(
 @router.post("/logout")
 async def logout(response: Response):
     """Logout user by clearing session cookie."""
-    response.delete_cookie(key="pb_session", path="/", httponly=True, samesite="lax")
+    response.delete_cookie(
+        key=settings.session_cookie_name,
+        path="/",
+        httponly=True,
+        samesite=settings.session_samesite,
+    )
     return {"message": "Logged out successfully"}
 
 

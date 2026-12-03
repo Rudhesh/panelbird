@@ -251,13 +251,15 @@ export const dashboardApi = {
 
 // Panel API
 export const panelApi = {
+  get: (id: string) => api.get<Panel>(`/panels/${id}`),
+
   update: (id: string, data: Partial<Panel>) =>
     api.put<Panel>(`/panels/${id}`, data),
 
   delete: (id: string) => api.delete(`/panels/${id}`),
 
   getData: (id: string, timeRange?: { start: number; end: number }) =>
-    api.post<PanelDataResponse>(`/panels/${id}/data`, { timeRange }),
+    api.post<PanelDataResponse>(`/panels/${id}/data`, timeRange ? { time_range: timeRange } : {}),
 };
 
 // Data Source Query API
@@ -267,6 +269,8 @@ export interface DataSourceQueryRequest {
   aggregation?: string;
   limit?: number;
   time_range?: { start: number; end: number };
+  panel_type?: string;
+  is_timeseries?: boolean;
 }
 
 export interface DataSourceQueryResponse {

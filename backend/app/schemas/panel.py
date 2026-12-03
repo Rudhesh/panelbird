@@ -18,12 +18,16 @@ class PanelCreate(PanelBase):
 
 
 class PanelUpdate(BaseModel):
-    type: Optional[str] = Field(None, pattern="^(timeseries|bar|stat|table|gauge)$")
+    type: Optional[str] = Field(None, pattern="^(timeseries|area|bar|stat|table|gauge|pie)$")
     title: Optional[str] = Field(None, max_length=100)
     config: Optional[Dict[str, Any]] = None
     grid_pos: Optional[Dict[str, Any]] = None
     data_source_id: Optional[UUID] = None
     query_config: Optional[Dict[str, Any]] = None
+
+
+class PanelDataRequest(BaseModel):
+    time_range: Optional[Dict[str, Any]] = None
 
 
 class PanelResponse(PanelBase):

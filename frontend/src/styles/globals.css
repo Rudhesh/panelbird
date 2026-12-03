@@ -244,6 +244,16 @@
   .react-resizable-handle-se {
     @apply bottom-0 right-0 w-4 h-4 cursor-se-resize;
   }
+
+  /* uPlot dark-mode legend overrides */
+  .uplot .u-legend {
+    @apply text-xs text-panelbird-text-secondary mt-1;
+  }
+
+  .uplot .u-legend th,
+  .uplot .u-legend td {
+    @apply text-panelbird-text-secondary;
+  }
 }
 
 @layer utilities {

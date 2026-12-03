@@ -144,8 +144,7 @@ export default function DataSourcesPage() {
     try {
       const response = await dashboardApi.createStarter(id);
       setSuccess("Starter dashboard generated successfully!");
-      // Navigate to panel editor for the new dashboard
-      router.push(`/dashboard/${response.data.id}/editor/new`);
+      router.push(`/dashboard/${response.data.id}`);
     } catch (err) {
       setError("Failed to generate starter dashboard");
     } finally {
