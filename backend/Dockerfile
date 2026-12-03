@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml .
-RUN pip install --no-cache-dir -e ".[dev]"
+RUN pip install --no-cache-dir psycopg2-binary fastapi uvicorn sqlalchemy[asyncio] asyncpg alembic pydantic pydantic-settings python-jose passlib bcrypt cryptography polars pymongo motor httpx email-validator python-dotenv
 
 COPY . .
 
