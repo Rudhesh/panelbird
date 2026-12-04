@@ -10,6 +10,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        env_prefix="",
     )
 
     # Application
@@ -44,7 +45,7 @@ class Settings(BaseSettings):
     session_samesite: str = "lax"
 
     # Encryption
-    encryption_key: str = Field(..., min_length=32)
+    encryption_key: str = Field(..., min_length=32, alias="ENCRYPTION_KEY")
 
     # CORS
     cors_origins: str = "http://localhost:3000"

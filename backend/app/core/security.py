@@ -1,4 +1,5 @@
 import secrets
+import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from cryptography.fernet import Fernet
@@ -9,8 +10,38 @@ from app.core.config import get_settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-_settings = get_settings()
-_fernet = Fernet(_settings.encryption_key.encode())
+_fernet: Fernet | None = None
+
+
+def _get_fernet() -> Fernet:
+    """Lazily initialize Fernet with validated encryption key."""
+    global _fernet
+    if _fernet is None:
+        settings = get_settings()
+        # Strip whitespace and quotes that might come from env var parsing
+        raw_key = settings.encryption_key.strip().strip('"\'')
+        # Debug: print key info (length + first 4 chars) without exposing full key
+        key_preview = raw_key[:4] if len(raw_key) >= 4 else "???"
+        print(
+            f"[STARTUP] encryption_key length={len(raw_key)} prefix={key_preview}***",
+            file=sys.stderr,
+            flush=True,
+        )
+        # Validate it's valid url-safe base64 (Fernet requirement)
+        if len(raw_key) != 44:
+            raise ValueError(
+                f"ENCRYPTION_KEY must be 44 chars (32 bytes url-safe base64), got {len(raw_key)}"
+            )
+        try:
+            _fernet = Fernet(raw_key.encode())
+        except Exception as e:
+            print(
+                f"[STARTUP] Fernet init failed: {e}. Key preview: {key_preview}***",
+                file=sys.stderr,
+                flush=True,
+            )
+            raise
+    return _fernet
 
 
 def hash_password(password: str) -> str:
@@ -25,34 +56,37 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def encrypt_data(data: str) -> str:
     """Encrypt sensitive data (e.g., database credentials) using Fernet."""
-    return _fernet.encrypt(data.encode()).decode()
+    return _get_fernet().encrypt(data.encode()).decode()
 
 
 def decrypt_data(encrypted_data: str) -> str:
     """Decrypt sensitive data."""
-    return _fernet.decrypt(encrypted_data.encode()).decode()
+    return _get_fernet().decrypt(encrypted_data.encode()).decode()
 
 
 def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
     """Create a JWT access token."""
+    settings = get_settings()
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=15))
     to_encode.update({"exp": expire, "type": "access"})
-    return jwt.encode(to_encode, _settings.secret_key, algorithm="HS256")
+    return jwt.encode(to_encode, settings.secret_key, algorithm="HS256")
 
 
 def create_refresh_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
     """Create a JWT refresh token."""
+    settings = get_settings()
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(days=30))
     to_encode.update({"exp": expire, "type": "refresh"})
-    return jwt.encode(to_encode, _settings.secret_key, algorithm="HS256")
+    return jwt.encode(to_encode, settings.secret_key, algorithm="HS256")
 
 
 def decode_token(token: str) -> dict[str, Any] | None:
     """Decode and validate a JWT token."""
+    settings = get_settings()
     try:
-        payload = jwt.decode(token, _settings.secret_key, algorithms=["HS256"])
+        payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
         return payload
     except JWTError:
         return None
@@ -65,9 +99,10 @@ def generate_session_id() -> str:
 
 def create_session_token(user_id: str) -> str:
     """Create a session token (JWT with user_id) matching configured session_max_age."""
+    settings = get_settings()
     return create_access_token(
         {"sub": user_id, "sid": generate_session_id()},
-        expires_delta=timedelta(seconds=_settings.session_max_age),
+        expires_delta=timedelta(seconds=settings.session_max_age),
     )
 
 

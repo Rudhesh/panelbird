@@ -8,10 +8,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml .
-RUN pip install --no-cache-dir psycopg2-binary fastapi uvicorn sqlalchemy[asyncio] asyncpg alembic pydantic pydantic-settings python-jose passlib bcrypt cryptography polars pymongo motor httpx email-validator python-dotenv
+# Copy backend dependencies (pyproject.toml is in backend/ directory)
+COPY backend/pyproject.toml .
+RUN pip install --no-cache-dir -e ".[dev]"
 
-COPY . .
+# Copy only backend source code needed for the app
+# NOTE: backend/.dockerignore excludes .env, __pycache__, etc.
+COPY backend/app ./app
 
 EXPOSE 8000
 
