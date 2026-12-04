@@ -8,12 +8,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy backend dependencies (pyproject.toml is in backend/ directory)
-COPY backend/pyproject.toml .
-RUN pip install --no-cache-dir -e ".[dev]"
+# Copy backend dependencies (from repo root context)
+COPY backend/pyproject.toml ./backend/
+RUN pip install --no-cache-dir -e ./backend
 
 # Copy only backend source code needed for the app
-# NOTE: backend/.dockerignore excludes .env, __pycache__, etc.
 COPY backend/app ./app
 
 EXPOSE 8000
