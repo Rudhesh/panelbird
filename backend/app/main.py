@@ -4,12 +4,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.database import init_db, close_db
 from app.api.v1 import auth, datasources, dashboards, panels
+import os
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    await init_db()
+    skip_db_init = os.getenv("SKIP_DB_INIT", "false").lower() == "true"
+    if not skip_db_init:
+        await init_db()
     yield
     # Shutdown
     await close_db()
