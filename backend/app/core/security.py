@@ -1,5 +1,4 @@
 import secrets
-import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from cryptography.fernet import Fernet
@@ -10,38 +9,16 @@ from app.core.config import get_settings
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-_fernet: Fernet | None = None
-
-
-def _get_fernet() -> Fernet:
-    """Lazily initialize Fernet with validated encryption key."""
-    global _fernet
-    if _fernet is None:
-        settings = get_settings()
-        # Strip whitespace and quotes that might come from env var parsing
-        raw_key = settings.encryption_key.strip().strip('"\'')
-        # Debug: print key info (length + first 4 chars) without exposing full key
-        key_preview = raw_key[:4] if len(raw_key) >= 4 else "???"
-        print(
-            f"[STARTUP] encryption_key length={len(raw_key)} prefix={key_preview}***",
-            file=sys.stderr,
-            flush=True,
-        )
-        # Validate it's valid url-safe base64 (Fernet requirement)
-        if len(raw_key) != 44:
-            raise ValueError(
-                f"ENCRYPTION_KEY must be 44 chars (32 bytes url-safe base64), got {len(raw_key)}"
-            )
-        try:
-            _fernet = Fernet(raw_key.encode())
-        except Exception as e:
-            print(
-                f"[STARTUP] Fernet init failed: {e}. Key preview: {key_preview}***",
-                file=sys.stderr,
-                flush=True,
-            )
-            raise
-    return _fernet
+# Module-level Fernet init with validated key
+_settings = get_settings()
+# Strip whitespace and quotes that might come from env var parsing
+_raw_key = _settings.encryption_key.strip().strip('"\'')
+# Validate it's valid url-safe base64 (Fernet requirement: 44 chars = 32 bytes)
+if len(_raw_key) != 44:
+    raise ValueError(
+        f"ENCRYPTION_KEY must be 44 chars (32 bytes url-safe base64), got {len(_raw_key)}"
+    )
+_fernet = Fernet(_raw_key.encode())
 
 
 def hash_password(password: str) -> str:
@@ -56,12 +33,12 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def encrypt_data(data: str) -> str:
     """Encrypt sensitive data (e.g., database credentials) using Fernet."""
-    return _get_fernet().encrypt(data.encode()).decode()
+    return _fernet.encrypt(data.encode()).decode()
 
 
 def decrypt_data(encrypted_data: str) -> str:
     """Decrypt sensitive data."""
-    return _get_fernet().decrypt(encrypted_data.encode()).decode()
+    return _fernet.decrypt(encrypted_data.encode()).decode()
 
 
 def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
