@@ -1,3 +1,5 @@
+import ssl
+from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 from app.core.config import get_settings
@@ -5,9 +7,20 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-# For Supabase/asyncpg: need to pass sslmode via connect_args, not in URL
-connect_args = {}
-if "supabase" in settings.database_url or "render.com" in settings.database_url:
+# For Supabase/asyncpg: need SSL context with SNI hostname
+connect_args: dict[str, Any] = {}
+if "supabase" in settings.database_url:
+    # Extract host from URL for SNI
+    from urllib.parse import urlparse
+    parsed = urlparse(settings.database_url)
+    host = parsed.hostname
+    if host:
+        ssl_context = ssl.create_default_context()
+        ssl_context.check_hostname = False
+        ssl_context.verify_mode = ssl.CERT_NONE
+        connect_args["ssl"] = ssl_context
+        connect_args["server_settings"] = {"application_name": "panelbird"}
+elif "render.com" in settings.database_url:
     connect_args["ssl"] = "require"
 
 engine = create_async_engine(
