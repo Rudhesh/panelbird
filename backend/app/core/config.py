@@ -41,8 +41,8 @@ class Settings(BaseSettings):
     secret_key: str = Field(..., min_length=32)
     session_cookie_name: str = "pb_session"
     session_max_age: int = 2592000  # 30 days
-    session_secure: bool = False
-    session_samesite: str = "lax"
+    session_secure: bool = True
+    session_samesite: str = "none"
 
     # Encryption
     encryption_key: str = Field(..., min_length=32, alias="ENCRYPTION_KEY")
