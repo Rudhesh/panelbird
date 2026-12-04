@@ -9,11 +9,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy backend dependencies (from repo root context)
-COPY backend/pyproject.toml ./backend/
-RUN pip install --no-cache-dir -e ./backend
+COPY backend/pyproject.toml backend/
+RUN pip install --no-cache-dir -e backend
 
 # Copy only backend source code needed for the app
-COPY backend/app ./app
+COPY backend/app app
 
 EXPOSE 8000
 
