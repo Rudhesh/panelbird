@@ -42,12 +42,19 @@ def _parse_datetime_expr(col_name: str, dtype: pl.DataType) -> pl.Expr:
         ).otherwise(
             pl.from_epoch(col.cast(pl.Int64), time_unit="s")
         )
-    # String / Utf8: try ISO datetime (with/without TZ) then date-only
+    # String / Utf8: try various ISO datetime formats using strptime (newer API)
     as_str = col.cast(pl.String, strict=False)
-    dt_tz = as_str.str.to_datetime(strict=False, time_zone="UTC").dt.replace_time_zone(None)
-    dt_naive = as_str.str.to_datetime(strict=False)
+    # Try ISO 8601 with 'Z' suffix (e.g., "2024-01-01T10:00:00Z")
+    dt_z = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%SZ", strict=False).dt.convert_time_zone("UTC").dt.replace_time_zone(None)
+    # Try ISO datetime with timezone offset (e.g., "2024-01-01T10:00:00+00:00")
+    dt_tz_offset = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%S%z", strict=False).dt.convert_time_zone("UTC").dt.replace_time_zone(None)
+    # Try ISO datetime with timezone offset and colon (e.g., "2024-01-01T10:00:00+00:00")
+    dt_tz_offset_colon = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%S%:z", strict=False).dt.convert_time_zone("UTC").dt.replace_time_zone(None)
+    # Try naive datetime (no timezone)
+    dt_naive = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%S", strict=False)
+    # Try date-only
     d_only = as_str.str.to_date(strict=False).cast(pl.Datetime)
-    return pl.coalesce([dt_tz, dt_naive, d_only])
+    return pl.coalesce([dt_z, dt_tz_offset, dt_tz_offset_colon, dt_naive, d_only])
 
 
 def _agg_expr(y_col: str, aggregation: str) -> pl.Expr:
