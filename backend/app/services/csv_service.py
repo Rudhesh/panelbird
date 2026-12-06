@@ -27,7 +27,7 @@ def _to_json_safe(obj: Any) -> Any:
 
 
 def _parse_datetime_expr(col_name: str, dtype: pl.DataType) -> pl.Expr:
-    """Build a Polars expression that parses strings/dates/datetimes to naive UTC Datetime."""
+    """Build a Polars expression that parhes strings/dates/datetimes to naive UTC Datetime."""
     col = pl.col(col_name)
     if isinstance(dtype, pl.Datetime):
         if dtype.time_zone is not None:
@@ -42,19 +42,34 @@ def _parse_datetime_expr(col_name: str, dtype: pl.DataType) -> pl.Expr:
         ).otherwise(
             pl.from_epoch(col.cast(pl.Int64), time_unit="s")
         )
-    # String / Utf8: try various ISO datetime formats using strptime (newer API)
+    # String / Utf8: try various datetime formats using strptime with when-then chain
+    # (pl.coalesce doesn't work with mixed strict/non-strict strptime formats)
     as_str = col.cast(pl.String, strict=False)
     # Try ISO 8601 with 'Z' suffix (e.g., "2024-01-01T10:00:00Z")
-    dt_z = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%SZ", strict=False).dt.convert_time_zone("UTC").dt.replace_time_zone(None)
-    # Try ISO datetime with timezone offset (e.g., "2024-01-01T10:00:00+00:00")
-    dt_tz_offset = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%S%z", strict=False).dt.convert_time_zone("UTC").dt.replace_time_zone(None)
+    dt_z = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%SZ", strict=False)
     # Try ISO datetime with timezone offset and colon (e.g., "2024-01-01T10:00:00+00:00")
     dt_tz_offset_colon = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%S%:z", strict=False).dt.convert_time_zone("UTC").dt.replace_time_zone(None)
-    # Try naive datetime (no timezone)
+    # Try ISO datetime with timezone offset without colon (e.g., "2024-01-01T10:00:00+0000")
+    dt_tz_offset = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%S%z", strict=False).dt.convert_time_zone("UTC").dt.replace_time_zone(None)
+    # Try naive datetime with T separator (e.g., "2024-01-01T10:00:00")
     dt_naive = as_str.str.strptime(pl.Datetime, format="%Y-%m-%dT%H:%M:%S", strict=False)
+    # Try datetime with space separator (e.g., "2024-01-01 10:00:00")
+    dt_space = as_str.str.strptime(pl.Datetime, format="%Y-%m-%d %H:%M:%S", strict=False)
     # Try date-only
-    d_only = as_str.str.to_date(strict=False).cast(pl.Datetime)
-    return pl.coalesce([dt_z, dt_tz_offset, dt_tz_offset_colon, dt_naive, d_only])
+    d_only = as_str.str.strptime(pl.Date, format="%Y-%m-%d", strict=False).cast(pl.Datetime)
+    return (
+        pl.when(dt_z.is_not_null())
+        .then(dt_z)
+        .when(dt_tz_offset_colon.is_not_null())
+        .then(dt_tz_offset_colon)
+        .when(dt_tz_offset.is_not_null())
+        .then(dt_tz_offset)
+        .when(dt_naive.is_not_null())
+        .then(dt_naive)
+        .when(dt_space.is_not_null())
+        .then(dt_space)
+        .otherwise(d_only)
+    )
 
 
 def _agg_expr(y_col: str, aggregation: str) -> pl.Expr:
