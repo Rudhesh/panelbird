@@ -228,8 +228,19 @@ async def create_starter_dashboard_from_datasource(
             except Exception:
                 pass
     elif ds.type == "mongodb":
+        if not ds.mongo_uri_encrypted or not ds.mongo_database or not ds.mongo_collection:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="MongoDB data source configuration is incomplete",
+            )
         from motor.motor_asyncio import AsyncIOMotorClient
-        uri = decrypt_data(ds.mongo_uri_encrypted)
+        try:
+            uri = decrypt_data(ds.mongo_uri_encrypted)
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Failed to decrypt MongoDB credentials: {str(e)}",
+            )
         client = AsyncIOMotorClient(uri, serverSelectionTimeoutMS=5000)
         try:
             db_mongo = client[ds.mongo_database]
@@ -242,6 +253,11 @@ async def create_starter_dashboard_from_datasource(
                 for k, v in sample_data[0].items():
                     if k != "_id":
                         columns.append({"name": k, "type": type(v).__name__})
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Failed to inspect MongoDB collection: {str(e)}",
+            )
         finally:
             client.close()
 

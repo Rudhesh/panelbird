@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.core.database import init_db, close_db
 from app.api.v1 import auth, datasources, dashboards, panels
@@ -28,7 +29,19 @@ app = FastAPI(
     debug=settings.debug,
 )
 
-# CORS
+# Innermost catch-all middleware (registered before CORSMiddleware so CORS wraps its 500 responses)
+@app.middleware("http")
+async def catch_exceptions_middleware(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception as exc:
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Internal server error: {str(exc)}"},
+        )
+
+
+# CORS (outermost middleware so all responses, including errors, include CORS headers)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
