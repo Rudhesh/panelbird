@@ -1,0 +1,198 @@
+[33mcommit b1fe4858734c71cd33fc6da42b36db6f1c1cf07f[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Sun Dec 6 15:48:57 2026 +0100
+
+    Fix MongoDB starter dashboard generation & datetime parsing
+    
+    - Add space-separated datetime format support (%Y-%m-%d %H:%M:%S) for MongoDB Atlas in csv_service.py
+    - Fix motor/pymongo version compatibility (pymongo 4.10.1, motor 3.7.0, dnspython 2.7.0)
+    - Improve CORS origins parsing to handle JSON array format
+    - Add catch-all exception middleware for better error responses
+    - Improve MongoDB data source validation and error handling
+    - Sanitize MongoDB BSON values for Polars compatibility
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+[33mcommit 2b001fa1766979c5443fe40711f7a77fe505702b[m[33m ([m[1;31morigin/main[m[33m)[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Sun Dec 6 03:47:36 2026 +0100
+
+    Fix datetime parsing for space-separated format (MongoDB Atlas)
+    
+    - Add support for space-separated datetime format "%Y-%m-%d %H:%M:%S" in _parse_datetime_expr()
+    - This format is used by MongoDB Atlas collections
+    - Uses when-then chain for reliable parsing across multiple datetime formats
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+[33mcommit 43f3e02c25c79c0794bec1f46dcd3a5c93272412[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Sat Dec 5 01:58:27 2026 +0100
+
+    Fix datetime parsing for ISO 8601 'Z' suffix in timeseries panels
+    
+    - Update _parse_datetime_expr() in csv_service.py to use str.strptime with explicit formats for ISO 8601 timestamps including 'Z' suffix and timezone offsets
+    - Fix motor/pymongo version compatibility (motor 3.4.0 with pymongo 4.8.0)
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+[33mcommit 2d44128788af038e0c5d9645ab43092393277ec7[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Fri Dec 4 04:25:59 2026 +0100
+
+    Fix bcrypt version & cross-origin session cookies (secure=true, samesite=none)
+
+[33mcommit e3c5a8c612cdb1ec2cac596b22ef3ee0275c802a[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Fri Dec 4 03:14:38 2026 +0100
+
+    Add SKIP_DB_INIT env var to bypass DB init on startup
+
+[33mcommit 021772e089930d6b2ca23a6396e1f3467105075b[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Fri Dec 4 03:01:08 2026 +0100
+
+    Fix: Supabase asyncpg SSL context with SNI support
+    
+    - Create SSL context with check_hostname=False, verify_mode=CERT_NONE
+    - Add server_settings for application_name
+    - Use typed dict for connect_args to allow mixed types
+
+[33mcommit 971f8e2283038f607787ffe892893f470be2add2[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Fri Dec 4 02:51:54 2026 +0100
+
+    Fix: Add SSL connect_args for Supabase/asyncpg
+    
+    - Pass ssl=require via connect_args for Supabase/Render PostgreSQL
+    - asyncpg rejects sslmode in URL, requires connect_args
+
+[33mcommit 3936da82e94eae90c87c065f8e4eab3b9e4783c4[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Fri Dec 4 02:44:59 2026 +0100
+
+    Fix: Dockerfile COPY paths for backend/ build context
+    
+    - Build context is backend/ (where Dockerfile lives)
+    - COPY pyproject.toml . and COPY app app
+
+[33mcommit 3471e952cc84f00ff1f503f1ffe030924c48ef55[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Fri Dec 4 02:35:01 2026 +0100
+
+    Fix: Dockerfile COPY paths for repo-root build context
+    
+    - Remove leading './' from COPY destinations (backend/ not ./backend/, app not ./app)
+    - Matches Render's build context at repo root
+
+[33mcommit 100f11a39f4e495bf12f658532124f8fc24f3ed9[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Fri Dec 4 02:32:19 2026 +0100
+
+    Fix: Strip/validate ENCRYPTION_KEY at module level in security.py
+    
+    - Module-level Fernet init with key validation (44 chars = 32 bytes url-safe base64)
+    - Strip whitespace/quotes from env var before Fernet creation
+    - Matches Settings.encryption_key alias='ENCRYPTION_KEY' in config.py
+    - Single minimal change per user request
+
+[33mcommit fae8e2f30ad5103c1e18f93b1e786becce57cc71[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Fri Dec 4 02:18:56 2026 +0100
+
+    Fix Dockerfile paths for repo-root build context
+    
+    - COPY backend/pyproject.toml ./backend/
+    - RUN pip install -e ./backend
+    - COPY backend/app ./app
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+[33mcommit 01d823d96f0a4ab62e2673687d2aa1e4ced24600[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Fri Dec 4 02:13:34 2026 +0100
+
+    Fix Fernet key validation and Docker build context
+    
+    - config.py: Add alias='ENCRYPTION_KEY' to encryption_key field for explicit env var mapping
+    - security.py: Lazy Fernet init with key validation, stripping whitespace/quotes, startup debug logging
+    - Dockerfile: Explicitly COPY backend/app only (not .env), use pip install -e .[dev]
+    - .dockerignore: Already excludes .env file
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+[33mcommit e7bc2ccf261d10963f6a0fd1aac39c9a13cc860e[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Thu Dec 3 23:53:39 2026 +0100
+
+    Fix Dockerfile: install psycopg2-binary explicitly for production
+
+[33mcommit 0b1a15ee9150cef7bdfcab47021e0e9c8fbbca16[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Thu Dec 3 23:18:46 2026 +0100
+
+    Add psycopg2-binary for production database driver
+
+[33mcommit 48760792ecdb2f1c38625106a4121a25761598c2[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Thu Dec 3 22:17:54 2026 +0100
+
+    Add production deployment config
+    
+    - frontend/next.config.js: Remove dev-only webpack alias for Vercel production
+    - backend/Dockerfile: Production Dockerfile for Render
+    - backend/.dockerignore: Exclude dev files from production build
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+[33mcommit 9f0eb04f4a1495d7d2fe8eefa2c9fc9a805f5f6a[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Thu Dec 3 21:33:48 2026 +0100
+
+    Fix react-grid-layout module resolution in Docker
+    
+    - Rebuild frontend container with --no-cache to install react-grid-layout v2.3.0 (was v1.4.4)
+    - v2.3.0 includes react.mjs file needed for Next.js webpack subpath resolution
+    - Fixes 'Module not found: Can't resolve react-grid-layout/react' error on dashboard page
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+[33mcommit 0f1ba7b3975d45008bec428f1f879be16a4cf5a0[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Tue Dec 1 14:51:42 2026 +0100
+
+    chore: save current workspace changes before dashboard & chart implementation
+
+[33mcommit 54aa36b6ee5aae403c671493ca38547448b173bb[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Sun Nov 29 22:49:34 2026 +0100
+
+    feat: add panel editor (Stage 1 layout)
+    
+    - Create new panel editor page at /dashboard/[id]/editor/new with full-screen layout
+    - Top bar: Back button, 'New panel' title, data source dropdown, time range picker, Discard/Save buttons
+    - Left column: Preview section (Chart/Table toggle + Expand/Collapse), Data table section (Expand/Collapse)
+    - Right column: Fixed 300px Visualization toolbox (Panel Type selector, Title input, Query/Visual placeholders)
+    - Update datasources page to navigate to editor after 'Generate Dashboard'
+    - Add 'Add Panel' button to dashboard detail page
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+[33mcommit 19959c568cc9a3c8a4f41c2c67c153cbccd85273[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Sun Nov 29 22:27:48 2026 +0100
+
+    Simplify to minimal flow: single chart + table dashboard
+    
+    - Remove all 11 panel components (AreaPanel, BarChartPanel, GaugePanel, Panel, PanelOptionsSidebar, PanelToolbar, PiePanel, StatPanel, TablePanel, TimeSeriesPanel, VisualizationPicker)
+    - Rewrite dashboard detail page to show single chart/table view with back button and refresh
+    - Remove unused dependencies: echarts, echarts-for-react, react-grid-layout, uplot, react-hook-form, @types/react-grid-layout
+    - Dashboard now shows one data table and one clean chart filling width after Generate Dashboard
+    
+    Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+[33mcommit 0d984ed7da1b31654638b193a861b8ea3b1c3c9c[m
+Author: Rudesh <rudeshdhote@gmail.com>
+Date:   Sat Nov 21 00:15:10 2026 +0100
+
+    feat: initial commit with Panelbird full-stack app (auth, data upload, auto-detect & starter dashboards)
