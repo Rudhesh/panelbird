@@ -45,13 +45,18 @@ LEGACY_COLUMNS = (
 )
 
 
-def _existing_columns() -> set[str]:
+def _existing_columns() -> set[str] | None:
+    """Column names of data_sources, or None if the table does not exist."""
     inspector = sa.inspect(op.get_bind())
+    if 'data_sources' not in inspector.get_table_names():
+        return None
     return {column['name'] for column in inspector.get_columns('data_sources')}
 
 
 def upgrade() -> None:
     existing = _existing_columns()
+    if existing is None:
+        return
     for name, column in API_COLUMNS.items():
         if name not in existing:
             op.add_column('data_sources', column)
