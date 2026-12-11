@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { dataSourceApi, dashboardApi, DataSource, DataSourceCreate, CSVUploadResponse, DataSourceTestResult } from "@/lib/api";
+import { dataSourceApi, dashboardApi, DataSource, DataSourceCreate, CSVUploadResponse, DataSourceTestResult, APIHeader } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -16,10 +16,21 @@ export default function DataSourcesPage() {
   const [dataSources, setDataSources] = useState<DataSource[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [createType, setCreateType] = useState<"mongodb" | "csv">("mongodb");
+  const [createType, setCreateType] = useState<"mongodb" | "csv" | "api">("mongodb");
   const [mongoForm, setMongoForm] = useState({ name: "", mongo_uri: "", mongo_database: "", mongo_collection: "" });
   const [csvConfig, setCsvConfig] = useState<CSVUploadResponse | null>(null);
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [apiForm, setApiForm] = useState({
+    name: "",
+    api_url: "",
+    api_method: "GET",
+    api_headers: [] as APIHeader[],
+    api_key: "",
+    api_key_location: "header",
+    api_records_path: "",
+  });
+  const [apiHeaderKey, setApiHeaderKey] = useState("");
+  const [apiHeaderValue, setApiHeaderValue] = useState("");
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<DataSourceTestResult | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -101,6 +112,40 @@ export default function DataSourcesPage() {
       fetchDataSources();
     } catch (err) {
       setError("Failed to create CSV data source");
+    }
+  };
+
+  const handleApiSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      const data: DataSourceCreate = {
+        name: apiForm.name,
+        type: "api",
+        api_url: apiForm.api_url,
+        api_method: apiForm.api_method,
+        api_headers: apiForm.api_headers.length > 0 ? apiForm.api_headers : undefined,
+        api_key: apiForm.api_key || undefined,
+        api_key_location: apiForm.api_key_location,
+        api_records_path: apiForm.api_records_path || undefined,
+      };
+      await dataSourceApi.create(data);
+      setSuccess("API data source created successfully");
+      setShowCreateModal(false);
+      setApiForm({
+        name: "",
+        api_url: "",
+        api_method: "GET",
+        api_headers: [],
+        api_key: "",
+        api_key_location: "header",
+        api_records_path: "",
+      });
+      setApiHeaderKey("");
+      setApiHeaderValue("");
+      fetchDataSources();
+    } catch (err) {
+      setError("Failed to create API data source");
     }
   };
 
@@ -269,6 +314,14 @@ export default function DataSourcesPage() {
                   <Upload className="w-4 h-4" />
                   CSV Upload
                 </Button>
+                <Button
+                  variant={createType === "api" ? "primary" : "secondary"}
+                  onClick={() => { setCreateType("api"); setCsvConfig(null); setCsvFile(null); }}
+                  className="flex-1"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  API (JSON)
+                </Button>
               </div>
 
               {createType === "mongodb" && (
@@ -383,6 +436,142 @@ export default function DataSourcesPage() {
                   </div>
                 </div>
               )}
+
+              {createType === "api" && (
+                <form onSubmit={handleApiSubmit} className="space-y-4">
+                  <div>
+                    <label className="label">Name</label>
+                    <Input
+                      value={apiForm.name}
+                      onChange={(e) => setApiForm({ ...apiForm, name: e.target.value })}
+                      placeholder="My API"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="label">API URL</label>
+                    <Input
+                      value={apiForm.api_url}
+                      onChange={(e) => setApiForm({ ...apiForm, api_url: e.target.value })}
+                      placeholder="https://api.example.com/data"
+                      required
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="flex-1">
+                      <label className="label">Method</label>
+                      <select
+                        value={apiForm.api_method}
+                        onChange={(e) => setApiForm({ ...apiForm, api_method: e.target.value })}
+                        className="input"
+                      >
+                        <option value="GET">GET</option>
+                        <option value="POST">POST</option>
+                      </select>
+                    </div>
+                    <div className="flex-1">
+                      <label className="label">API Key Location</label>
+                      <select
+                        value={apiForm.api_key_location}
+                        onChange={(e) => setApiForm({ ...apiForm, api_key_location: e.target.value })}
+                        className="input"
+                      >
+                        <option value="header">Header</option>
+                        <option value="query">Query Parameter</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="label">API Key (optional)</label>
+                    <Input
+                      type="password"
+                      value={apiForm.api_key}
+                      onChange={(e) => setApiForm({ ...apiForm, api_key: e.target.value })}
+                      placeholder="Enter API key"
+                    />
+                    <p className="text-xs text-panelbird-text-muted mt-1">Stored encrypted. Sent as header or query param.</p>
+                  </div>
+                  <div>
+                    <label className="label">Headers (optional)</label>
+                    <div className="space-y-2">
+                      <div className="flex gap-2">
+                        <Input
+                          value={apiHeaderKey}
+                          onChange={(e) => setApiHeaderKey(e.target.value)}
+                          placeholder="Header name (e.g., Authorization)"
+                          className="flex-1"
+                        />
+                        <Input
+                          value={apiHeaderValue}
+                          onChange={(e) => setApiHeaderValue(e.target.value)}
+                          placeholder="Header value"
+                          className="flex-1"
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            if (apiHeaderKey && apiHeaderValue) {
+                              setApiForm({
+                                ...apiForm,
+                                api_headers: [...apiForm.api_headers, { key: apiHeaderKey, value: apiHeaderValue }],
+                              });
+                              setApiHeaderKey("");
+                              setApiHeaderValue("");
+                            }
+                          }}
+                        >
+                          Add
+                        </Button>
+                      </div>
+                      {apiForm.api_headers.length > 0 && (
+                        <div className="space-y-1">
+                          {apiForm.api_headers.map((h, idx) => (
+                            <div key={idx} className="flex items-center gap-2 text-sm">
+                              <span className="text-panelbird-text">{h.key}</span>
+                              <span className="text-panelbird-text-muted">:</span>
+                              <span className="text-panelbird-text-secondary font-mono">{h.value}</span>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="p-1"
+                                onClick={() => {
+                                  setApiForm({
+                                    ...apiForm,
+                                    api_headers: apiForm.api_headers.filter((_, i) => i !== idx),
+                                  });
+                                }}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="label">Records Path (optional)</label>
+                    <Input
+                      value={apiForm.api_records_path}
+                      onChange={(e) => setApiForm({ ...apiForm, api_records_path: e.target.value })}
+                      placeholder="data.items (dot notation for nested arrays)"
+                    />
+                    <p className="text-xs text-panelbird-text-muted mt-1">JSON path to the array of records. Leave empty for root-level array.</p>
+                  </div>
+                  <div className="flex gap-2 pt-4">
+                    <Button variant="secondary" type="button" onClick={() => setShowCreateModal(false)} className="flex-1">
+                      Cancel
+                    </Button>
+                    <Button type="submit" className="flex-1">
+                      <ExternalLink className="w-4 h-4" />
+                      Create API Data Source
+                    </Button>
+                  </div>
+                </form>
+              )}
             </div>
           </div>
         </div>
@@ -479,8 +668,32 @@ function DataSourceCard({
   onDelete: (id: string) => void;
   onCreateDashboard: (id: string) => void;
 }) {
-  const TypeIcon = dataSource.type === "mongodb" ? Database : Upload;
-  const typeColor = dataSource.type === "mongodb" ? "text-panelbird-accent" : "text-panelbird-info";
+  const getTypeIcon = (type: string) => {
+    switch (type) {
+      case "mongodb":
+        return Database;
+      case "csv":
+        return Upload;
+      case "api":
+        return ExternalLink;
+      default:
+        return Database;
+    }
+  };
+  const getTypeColor = (type: string) => {
+    switch (type) {
+      case "mongodb":
+        return "text-panelbird-accent";
+      case "csv":
+        return "text-panelbird-info";
+      case "api":
+        return "text-panelbird-warning";
+      default:
+        return "text-panelbird-accent";
+    }
+  };
+  const TypeIcon = getTypeIcon(dataSource.type);
+  const typeColor = getTypeColor(dataSource.type);
 
   return (
     <Card className={clsx("panel", expanded && "ring-2 ring-panelbird-accent")} onClick={() => onToggleExpand(dataSource.id)}>
@@ -522,6 +735,38 @@ function DataSourceCard({
             <div className="text-sm text-panelbird-text-secondary">
               <span className="font-medium">Rows:</span> {dataSource.csv_config.row_count}
             </div>
+          </>
+        )}
+
+        {dataSource.type === "api" && (
+          <>
+            {dataSource.api_url && (
+              <div className="text-sm text-panelbird-text-secondary">
+                <span className="font-medium">URL:</span>{" "}
+                <span className="truncate block max-w-[200px]">{dataSource.api_url}</span>
+              </div>
+            )}
+            {dataSource.api_method && (
+              <div className="text-sm text-panelbird-text-secondary">
+                <span className="font-medium">Method:</span> {dataSource.api_method}
+              </div>
+            )}
+            {dataSource.api_headers && dataSource.api_headers.length > 0 && (
+              <div className="text-sm text-panelbird-text-secondary">
+                <span className="font-medium">Headers:</span> {dataSource.api_headers.length} header(s)
+              </div>
+            )}
+            {dataSource.api_key_location && (
+              <div className="text-sm text-panelbird-text-secondary">
+                <span className="font-medium">API Key:</span>{" "}
+                <span className="text-panelbird-success">••••••••</span> ({dataSource.api_key_location})
+              </div>
+            )}
+            {dataSource.api_records_path && (
+              <div className="text-sm text-panelbird-text-secondary">
+                <span className="font-medium">Records Path:</span> {dataSource.api_records_path}
+              </div>
+            )}
           </>
         )}
 

@@ -13,6 +13,7 @@ from app.models.data_source import DataSource
 from app.schemas.panel import PanelUpdate, PanelResponse, PanelDataResponse, PanelDataRequest
 from app.services.csv_service import query_csv_data
 from app.services.mongo_service import query_mongodb_data
+from app.services.api_service import fetch_api_data
 
 router = APIRouter()
 
@@ -143,6 +144,18 @@ async def get_panel_data(
 
         elif ds.type == "mongodb":
             data, _, _ = await query_mongodb_data(ds, query_config, time_range=time_range)
+
+        elif ds.type == "api":
+            records, columns, _ = await fetch_api_data(ds, time_range=time_range)
+            # Convert records into frontend-expected format: {series: [...], x: "...", y: "..."}
+            # Get x_column and y_column from query_config
+            x_col = query_config.get("x") or query_config.get("x_column")
+            y_col = query_config.get("y") or query_config.get("y_column") or query_config.get("metric")
+            data = {
+                "series": records,
+                "x": x_col,
+                "y": y_col,
+            }
 
     except HTTPException:
         raise

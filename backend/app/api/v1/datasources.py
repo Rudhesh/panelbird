@@ -1,7 +1,7 @@
 import os
 import uuid
-from typing import List, Optional, Any
 from datetime import datetime, timezone
+from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,12 +22,12 @@ from app.schemas.datasource import (
     CSVUploadResponse,
     DataSourceQueryRequest,
     DataSourceQueryResponse,
-    ColumnInfo,
 )
 from app.schemas.autodetect import AutoDetectResponse
 from app.services.csv_service import save_csv_content, parse_csv_bytes, query_csv_data, _to_json_safe
 from app.services.detector_service import detect_columns, generate_starter_panels
 from app.services.mongo_service import query_mongodb_data
+from app.services.api_service import test_api_connection, fetch_api_data
 
 router = APIRouter()
 
@@ -104,7 +104,7 @@ async def create_data_source(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Create a new data source (MongoDB or CSV)."""
+    """Create a new data source (MongoDB, CSV, or API)."""
     # Validate based on type
     if data_source.type == "mongodb":
         if not data_source.mongo_uri or not data_source.mongo_database or not data_source.mongo_collection:
@@ -114,6 +114,8 @@ async def create_data_source(
             )
         # Encrypt the MongoDB URI (contains credentials)
         encrypted_uri = encrypt_data(data_source.mongo_uri)
+        encrypted_headers = None
+        encrypted_api_key = None
     elif data_source.type == "csv":
         if not data_source.csv_config:
             raise HTTPException(
@@ -121,10 +123,33 @@ async def create_data_source(
                 detail="CSV data source requires csv_config from upload",
             )
         encrypted_uri = None
+        encrypted_headers = None
+        encrypted_api_key = None
+    elif data_source.type == "api":
+        if not data_source.api_url:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="API data source requires api_url",
+            )
+        encrypted_uri = None
+        # Encrypt headers if provided
+        encrypted_headers = None
+        if data_source.api_headers:
+            encrypted_headers = []
+            for h in data_source.api_headers:
+                if h.key and h.value:
+                    encrypted_headers.append({
+                        "key": h.key,
+                        "value": encrypt_data(h.value),
+                    })
+        # Encrypt API key if provided
+        encrypted_api_key = None
+        if data_source.api_key:
+            encrypted_api_key = encrypt_data(data_source.api_key)
     else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid data source type. Must be 'mongodb' or 'csv'",
+            detail="Invalid data source type. Must be 'mongodb', 'csv', or 'api'",
         )
 
     ds = DataSource(
@@ -135,6 +160,12 @@ async def create_data_source(
         mongo_database=data_source.mongo_database,
         mongo_collection=data_source.mongo_collection,
         csv_config=data_source.csv_config,
+        api_url=data_source.api_url,
+        api_method=data_source.api_method,
+        api_headers_encrypted=encrypted_headers,
+        api_key_encrypted=encrypted_api_key,
+        api_key_location=data_source.api_key_location,
+        api_records_path=data_source.api_records_path,
         is_active=True,
     )
 
@@ -224,6 +255,26 @@ async def update_data_source(
         ds.csv_config = data_source.csv_config
     if data_source.mongo_uri is not None:
         ds.mongo_uri_encrypted = encrypt_data(data_source.mongo_uri)
+    if data_source.api_url is not None:
+        ds.api_url = data_source.api_url
+    if data_source.api_method is not None:
+        ds.api_method = data_source.api_method
+    if data_source.api_headers is not None:
+        encrypted_headers = []
+        if data_source.api_headers:
+            for h in data_source.api_headers:
+                if h.key and h.value:
+                    encrypted_headers.append({
+                        "key": h.key,
+                        "value": encrypt_data(h.value),
+                    })
+        ds.api_headers_encrypted = encrypted_headers or None
+    if data_source.api_key is not None:
+        ds.api_key_encrypted = encrypt_data(data_source.api_key) if data_source.api_key else None
+    if data_source.api_key_location is not None:
+        ds.api_key_location = data_source.api_key_location
+    if data_source.api_records_path is not None:
+        ds.api_records_path = data_source.api_records_path
 
     ds.updated_at = datetime.now(timezone.utc)
     await db.commit()
@@ -283,6 +334,8 @@ async def test_data_source(
             return await _test_mongodb(ds)
         elif ds.type == "csv":
             return await _test_csv(ds)
+        elif ds.type == "api":
+            return await _test_api(ds)
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -389,6 +442,34 @@ async def _test_csv(ds: DataSource) -> DataSourceTestResult:
     )
 
 
+async def _test_api(ds: DataSource) -> DataSourceTestResult:
+    """Test API data source and return schema info."""
+    from app.services.api_service import test_api_connection
+
+    try:
+        result = await test_api_connection(
+            api_url=ds.api_url or "",
+            api_method=ds.api_method or "GET",
+            api_headers=ds.api_headers_encrypted,  # Will be decrypted inside the function
+            api_key=ds.api_key_encrypted,
+            api_key_location=ds.api_key_location,
+            api_records_path=ds.api_records_path,
+        )
+        return DataSourceTestResult(
+            success=result["success"],
+            message=result["message"],
+            columns=result.get("columns"),
+            sample_data=result.get("sample_data"),
+            row_count=result.get("row_count"),
+            response_time_ms=result.get("response_time_ms"),
+        )
+    except Exception as e:
+        return DataSourceTestResult(
+            success=False,
+            message=f"API connection test failed: {str(e)}",
+        )
+
+
 @router.post("/{ds_id}/sync", response_model=DataSourceSyncResult)
 async def sync_data_source(
     ds_id: uuid.UUID,
@@ -450,6 +531,16 @@ async def sync_data_source(
                 message="CSV data source synced (no-op)",
                 rows_synced=ds.row_count or 0,
             )
+        elif ds.type == "api":
+            # For API, just update the timestamp
+            ds.last_synced_at = datetime.now(timezone.utc)
+            await db.commit()
+
+            return DataSourceSyncResult(
+                success=True,
+                message="API data source synced (metadata updated)",
+                rows_synced=0,
+            )
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -493,6 +584,7 @@ async def auto_detect_data_source(
         file_path = ds.csv_config.get("file_path")
         if file_path and os.path.exists(file_path):
             try:
+                import polars as pl
                 df = pl.read_csv(file_path, n_rows=5)
                 sample_data = df.to_dicts()
             except Exception:
@@ -502,16 +594,17 @@ async def auto_detect_data_source(
         uri = decrypt_data(ds.mongo_uri_encrypted)
         client = AsyncIOMotorClient(uri, serverSelectionTimeoutMS=5000)
         try:
-            db_mongo = client[ds.mongo_database]
-            col = db_mongo[ds.mongo_collection]
-            cursor = col.find({}).limit(5)
-            async for doc in cursor:
-                doc["_id"] = str(doc["_id"])
-                sample_data.append(doc)
-            if sample_data:
-                for k, v in sample_data[0].items():
-                    if k != "_id":
-                        columns.append({"name": k, "type": type(v).__name__})
+            if ds.mongo_database and ds.mongo_collection:
+                db_mongo = client[ds.mongo_database]
+                col = db_mongo[ds.mongo_collection]
+                cursor = col.find({}).limit(5)
+                async for doc in cursor:
+                    doc["_id"] = str(doc["_id"])
+                    sample_data.append(doc)
+                if sample_data:
+                    for k, v in sample_data[0].items():
+                        if k != "_id":
+                            columns.append({"name": k, "type": type(v).__name__})
         except Exception as e:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -519,6 +612,34 @@ async def auto_detect_data_source(
             )
         finally:
             client.close()
+    elif ds.type == "api":
+        # For API data source, test connection to get schema
+        from app.services.api_service import test_api_connection
+
+        try:
+            result = await test_api_connection(
+                api_url=ds.api_url or "",
+                api_method=ds.api_method or "GET",
+                api_headers=ds.api_headers_encrypted,
+                api_key=ds.api_key_encrypted,
+                api_key_location=ds.api_key_location,
+                api_records_path=ds.api_records_path,
+            )
+            if result["success"]:
+                columns = result.get("columns", [])
+                sample_data = result.get("sample_data", [])
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Failed to inspect API schema: {result['message']}",
+                )
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Failed to inspect API schema: {str(e)}",
+            )
 
     analysis = detect_columns(columns, sample_data)
     suggested_panels = generate_starter_panels(str(ds.id), ds.name, analysis)
@@ -602,6 +723,19 @@ async def query_data_source(
             data, columns, row_count = await query_mongodb_data(
                 ds, query_config, time_range=request.time_range
             )
+
+        elif ds.type == "api":
+            # For API data source, fetch data
+            records, columns, row_count = await fetch_api_data(ds, time_range=request.time_range)
+            # Convert records into frontend-expected format: {series: [...], x: "...", y: "..."}
+            # Get x_column and y_column from query_config (same as panel endpoint)
+            x_col = request.x_column
+            y_col = request.y_columns[0] if request.y_columns else None
+            data = {
+                "series": records,
+                "x": x_col,
+                "y": y_col,
+            }
 
         return DataSourceQueryResponse(
             success=True,

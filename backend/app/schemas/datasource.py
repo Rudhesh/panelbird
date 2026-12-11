@@ -9,15 +9,27 @@ class ColumnInfo(BaseModel):
     type: str
 
 
+class APIHeader(BaseModel):
+    key: str
+    value: str
+
+
 class DataSourceCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
-    type: str = Field(..., pattern="^(mongodb|csv)$")
+    type: str = Field(..., pattern="^(mongodb|csv|api)$")
     # MongoDB config
     mongo_uri: Optional[str] = None
     mongo_database: Optional[str] = None
     mongo_collection: Optional[str] = None
     # CSV config (stored as JSON after upload)
     csv_config: Optional[Dict[str, Any]] = None
+    # API (JSON) config
+    api_url: Optional[str] = None
+    api_method: Optional[str] = Field(None, pattern="^(GET|POST)$")
+    api_headers: Optional[List[APIHeader]] = None
+    api_key: Optional[str] = None
+    api_key_location: Optional[str] = Field(None, pattern="^(header|query)$")
+    api_records_path: Optional[str] = None
 
 
 class DataSourceUpdate(BaseModel):
@@ -26,6 +38,13 @@ class DataSourceUpdate(BaseModel):
     mongo_database: Optional[str] = None
     mongo_collection: Optional[str] = None
     csv_config: Optional[Dict[str, Any]] = None
+    # API (JSON) config
+    api_url: Optional[str] = None
+    api_method: Optional[str] = Field(None, pattern="^(GET|POST)$")
+    api_headers: Optional[List[APIHeader]] = None
+    api_key: Optional[str] = None
+    api_key_location: Optional[str] = Field(None, pattern="^(header|query)$")
+    api_records_path: Optional[str] = None
 
 
 class DataSourceTestResult(BaseModel):
@@ -34,6 +53,7 @@ class DataSourceTestResult(BaseModel):
     columns: Optional[List[Dict[str, str]]] = None
     sample_data: Optional[List[Dict[str, Any]]] = None
     row_count: Optional[int] = None
+    response_time_ms: Optional[int] = None
 
 
 class DataSourceSyncResult(BaseModel):
@@ -51,6 +71,12 @@ class DataSourceResponse(BaseModel):
     mongo_collection: Optional[str] = None
     # CSV config
     csv_config: Optional[Dict[str, Any]] = None
+    # API config (encrypted fields not shown, masked for display)
+    api_url: Optional[str] = None
+    api_method: Optional[str] = None
+    api_headers: Optional[List[Dict[str, str]]] = None  # masked headers
+    api_key_location: Optional[str] = None
+    api_records_path: Optional[str] = None
     # Metadata
     is_active: bool
     last_synced_at: Optional[datetime] = None

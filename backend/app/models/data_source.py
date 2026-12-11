@@ -22,7 +22,7 @@ class DataSource(Base):
         index=True,
     )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    type: Mapped[str] = mapped_column(String(20), nullable=False)  # 'csv', 'mongodb'
+    type: Mapped[str] = mapped_column(String(20), nullable=False)  # 'csv', 'mongodb', 'api'
 
     # MongoDB config (encrypted URI)
     mongo_uri_encrypted: Mapped[Optional[str]] = mapped_column(String, nullable=True)
@@ -31,6 +31,14 @@ class DataSource(Base):
 
     # CSV config
     csv_config: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+
+    # API (JSON) config
+    api_url: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    api_method: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    api_headers_encrypted: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
+    api_key_encrypted: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    api_key_location: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # 'header' or 'query'
+    api_records_path: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
 
     # Metadata
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

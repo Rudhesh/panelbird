@@ -73,13 +73,24 @@ export interface DataSourceCSVConfig {
   encoding: string;
 }
 
+export interface APIHeader {
+  key: string;
+  value: string;
+}
+
 export interface DataSource {
   id: string;
   name: string;
-  type: "mongodb" | "csv";
+  type: "mongodb" | "csv" | "api";
   mongo_database?: string | null;
   mongo_collection?: string | null;
   csv_config?: DataSourceCSVConfig | null;
+  // API fields (only present when type === "api")
+  api_url?: string | null;
+  api_method?: string | null;
+  api_headers?: APIHeader[] | null;
+  api_key_location?: string | null;
+  api_records_path?: string | null;
   is_active: boolean;
   last_synced_at?: string | null;
   row_count?: number | null;
@@ -94,11 +105,18 @@ export interface DataSourceListResponse {
 
 export interface DataSourceCreate {
   name: string;
-  type: "mongodb" | "csv";
+  type: "mongodb" | "csv" | "api";
   mongo_uri?: string;
   mongo_database?: string;
   mongo_collection?: string;
   csv_config?: DataSourceCSVConfig;
+  // API fields
+  api_url?: string;
+  api_method?: string;
+  api_headers?: APIHeader[];
+  api_key?: string;
+  api_key_location?: string;
+  api_records_path?: string;
 }
 
 export interface DataSourceUpdate {
@@ -107,6 +125,13 @@ export interface DataSourceUpdate {
   mongo_database?: string;
   mongo_collection?: string;
   csv_config?: DataSourceCSVConfig;
+  // API fields
+  api_url?: string;
+  api_method?: string;
+  api_headers?: APIHeader[];
+  api_key?: string;
+  api_key_location?: string;
+  api_records_path?: string;
 }
 
 export interface DataSourceTestResult {
@@ -115,6 +140,7 @@ export interface DataSourceTestResult {
   columns?: ColumnInfo[];
   sample_data?: Record<string, unknown>[];
   row_count?: number;
+  response_time_ms?: number;
 }
 
 export interface DataSourceSyncResult {
