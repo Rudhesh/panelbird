@@ -13,7 +13,14 @@ import subprocess
 async def lifespan(app: FastAPI):
     # Startup - run migrations first (works on free tier Render)
     try:
-        backend_dir = os.path.dirname(os.path.dirname(__file__))
+        # Find backend directory (where alembic.ini lives)
+        current_dir = os.path.dirname(os.path.abspath(__file__))  # backend/app/
+        backend_dir = os.path.dirname(current_dir)  # backend/
+
+        # Verify alembic.ini exists
+        alembic_ini = os.path.join(backend_dir, "alembic.ini")
+        print(f"Looking for alembic.ini at: {alembic_ini}, exists: {os.path.exists(alembic_ini)}")
+
         result = subprocess.run(
             ["python", "-m", "alembic", "upgrade", "head"],
             cwd=backend_dir,
