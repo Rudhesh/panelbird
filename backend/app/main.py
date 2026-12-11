@@ -21,8 +21,13 @@ async def lifespan(app: FastAPI):
             text=True,
             timeout=60,
         )
+        print(f"Migration exit code: {result.returncode}")
+        if result.stdout:
+            print(f"Migration stdout: {result.stdout}")
+        if result.stderr:
+            print(f"Migration stderr: {result.stderr}")
         if result.returncode != 0:
-            print(f"Migration warning: {result.stderr}")
+            print("Migration FAILED")
         else:
             print("Migrations applied successfully")
     except Exception as e:
