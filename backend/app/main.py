@@ -21,6 +21,16 @@ async def lifespan(app: FastAPI):
         alembic_ini = os.path.join(backend_dir, "alembic.ini")
         print(f"Looking for alembic.ini at: {alembic_ini}, exists: {os.path.exists(alembic_ini)}")
 
+        # Check current revision first
+        result_current = subprocess.run(
+            ["python", "-m", "alembic", "current"],
+            cwd=backend_dir,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        print(f"Current revision: {result_current.stdout}")
+
         result = subprocess.run(
             ["python", "-m", "alembic", "upgrade", "head"],
             cwd=backend_dir,
