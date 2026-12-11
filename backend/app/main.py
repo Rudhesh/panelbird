@@ -6,11 +6,29 @@ from app.core.config import get_settings
 from app.core.database import init_db, close_db
 from app.api.v1 import auth, datasources, dashboards, panels
 import os
+import subprocess
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
+    # Startup - run migrations first (works on free tier Render)
+    try:
+        backend_dir = os.path.dirname(os.path.dirname(__file__))
+        result = subprocess.run(
+            ["python", "-m", "alembic", "upgrade", "head"],
+            cwd=backend_dir,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if result.returncode != 0:
+            print(f"Migration warning: {result.stderr}")
+        else:
+            print("Migrations applied successfully")
+    except Exception as e:
+        print(f"Migration error (non-fatal): {e}")
+
+    # Existing init_db() call
     skip_db_init = os.getenv("SKIP_DB_INIT", "false").lower() == "true"
     if not skip_db_init:
         await init_db()
