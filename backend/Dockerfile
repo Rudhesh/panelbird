@@ -10,6 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Copy backend dependencies (build context = backend/)
 COPY pyproject.toml .
+COPY alembic.ini .
+COPY alembic alembic
 RUN pip install --no-cache-dir -e .
 
 # Copy only backend source code needed for the app
